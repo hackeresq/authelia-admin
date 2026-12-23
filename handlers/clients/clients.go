@@ -28,6 +28,7 @@ func (f *NewClient) Rules(r *web.Request) (validation.Rules, error) {
 			rule.Required,
 			rule.Max(100),
 			rule.Regex(`^[A-Za-z0-9._~-]+$`),
+			rule.NotIn(authelia.SignInClientID),
 			model.Unique[models.Client](),
 		),
 	)...), nil

@@ -7,6 +7,10 @@ authelia-admin manages it through the files Authelia loads, on a volume both con
   administrator.
 - **Users**: create, edit, disable, and delete the users in Authelia's users file, and set their passwords and groups.
 - **Clients**: manage OpenID Connect clients, then deploy them to Authelia with one click.
+- **Second factors**: see a user's one-time password and passkeys, and remove them after a lost device.
+- **Activity**: recent sign-ins, and banning or unbanning users and IP addresses.
+- **Notifications**: read the emails Authelia writes to a file while it has no mail server.
+- **Settings**: point Authelia at a mail server, with a test email first, and sign in here through Authelia itself.
 
 It's built with [Laravel for Go](https://laravel.com/go), Inertia, React, and Tailwind.
 
@@ -80,29 +84,56 @@ in the users file are kept, though the file's indentation is normalized on the f
 | Users | `users_database.yml`, edited in place. Comments and fields authelia-admin doesn't manage are kept. | Right away. Authelia watches the file. |
 | Clients | authelia-admin's own SQLite database, rendered to `oidc.yml`. Don't edit `oidc.yml` by hand. | When you press **Deploy changes**, which restarts Authelia. |
 | OIDC secrets | The HMAC secret and signing key, in `.authelia-admin/` inside Authelia's directory. | Generated when the first client is deployed. |
-
-**Signing in.** Any enabled Authelia user in the `admins` group can sign in with their Authelia password.
-authelia-admin checks the password against the users file itself, so it keeps working when Authelia is down. That also
-means it has no second factor of its own.
+| Email settings | The `notifier` section of `configuration.yml`, edited in place. | On save, which restarts Authelia. |
+| Second factors and bans | Authelia's own database. authelia-admin reads it, and changes it through Authelia's command line. | Right away. |
 
 **Deploying.** Authelia only reads its clients when it starts, so a deploy writes `oidc.yml` and restarts Authelia's
-container through the Docker API. If Authelia doesn't become healthy again, authelia-admin restores the previous
-`oidc.yml` and restarts it once more. The compose file gives authelia-admin a
-[socket proxy](https://github.com/Tecnativa/docker-socket-proxy) that only allows restarts, rather than the Docker
-socket itself. Without `DOCKER_HOST`, a deploy only writes the file, and you restart Authelia yourself.
+container through the Docker API. If Authelia doesn't become healthy again, authelia-admin restores the previous file
+and restarts it once more. Saving the email settings works the same way. Without `DOCKER_HOST`, authelia-admin only
+writes the files, and you restart Authelia yourself.
 
 **Client secrets.** A confidential client's secret is shown once, when it's created or regenerated. Only its
 PBKDF2-SHA512 hash is stored.
+
+**Limiting a client to groups.** A client's allowed groups become an authorization policy in `oidc.yml` that denies
+everyone else. Token lifespans you set on a client become a custom lifespan there. Policies and lifespans your own
+`configuration.yml` defines can be chosen by name.
+
+### Signing in
+
+Any enabled Authelia user in the `admins` group can sign in with their Authelia password. authelia-admin checks the
+password against the users file itself, so it keeps working when Authelia is down. That also means it has no second
+factor of its own.
+
+For a second factor, turn on **Settings, Sign-in, Sign in through Authelia**. authelia-admin then registers itself as
+an OpenID Connect client at Authelia, limited to the admin group and to two factors, and the login page offers "Sign in
+through Authelia". This needs `APP_URL` to be the HTTPS address you use for authelia-admin.
+
+Once you've signed in that way, you can turn the password form off. Passwords then only work while Authelia is down,
+so you can still repair a broken Authelia. If you ever lock yourself out, delete
+`.authelia-admin/sign_in.json` from Authelia's directory, which turns signing in through Authelia off.
+
+### What needs access to Authelia's container
+
+Restarting Authelia, removing second factors, and bans go through the Docker API. The compose file doesn't hand
+authelia-admin the Docker socket. It uses a [socket proxy](https://github.com/wollomatic/socket-proxy) that only lets
+through four calls, all for the `authelia` container: inspect it, restart it, and create and start a command in it. The
+commands are Authelia's own, such as `authelia storage user totp delete`, so they always match the Authelia version you
+run. If you rename the container, change the name in the proxy's two `-allow` lines too.
+
+Second factors, sign-ins, and bans are read from Authelia's SQLite database, read-only. An Authelia that stores its
+data in PostgreSQL or MySQL shows none of them, but removing second factors and banning still work.
 
 ## Configuration
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
-| `APP_URL` | | The URL you reach authelia-admin at. |
+| `APP_URL` | | The URL you reach authelia-admin at. Requests for any other host get a `400 Bad Request`. |
 | `APP_KEY` | generated into `/data/app.key` | The key that encrypts sessions and cookies. |
 | `AUTHELIA_CONFIG_DIR` | `/authelia` | Authelia's configuration directory, as authelia-admin sees it. |
 | `AUTHELIA_INTERNAL_CONFIG_DIR` | `/config` | The same directory, as Authelia sees it. |
-| `AUTHELIA_URL` | `http://authelia:9091` | Where authelia-admin reaches Authelia for health checks. |
+| `AUTHELIA_URL` | `http://authelia:9091` | Where authelia-admin reaches Authelia itself, for health checks and sign-ins. |
+| `AUTHELIA_PORTAL_URL` | from `configuration.yml` | Where browsers reach Authelia, when it can't be read from the configuration. |
 | `ADMIN_GROUP` | `admins` | The group whose members may sign in. |
 | `DOCKER_HOST` | | The Docker endpoint used to restart Authelia, such as `tcp://docker-proxy:2375`. |
 | `AUTHELIA_CONTAINER` | `authelia` | The name of Authelia's container. |
@@ -114,10 +145,9 @@ PBKDF2-SHA512 hash is stored.
 
 ## Not there yet
 
-- Resetting a user's TOTP or WebAuthn devices. Those live in Authelia's own database, so use
-  `authelia storage user totp delete` for now.
 - LDAP users. Only the file backend is supported.
-- Editing access control rules, or anything else in `configuration.yml`, after setup.
+- Editing access control rules, or the other sections of `configuration.yml`, after setup.
+- Sign-ins, bans, and registered second factors for an Authelia that uses PostgreSQL or MySQL.
 
 ## Development
 

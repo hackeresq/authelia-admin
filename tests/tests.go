@@ -33,6 +33,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"AUTHELIA_INTERNAL_CONFIG_DIR": "/config",
 			"ADMIN_GROUP":                  "admins",
 			"AUTHELIA_USERS_FILE":          "",
+			"AUTHELIA_PORTAL_URL":          "",
 			"OIDC_EXTERNAL_PROVIDER":       "false",
 			"DOCKER_HOST":                  "",
 			"SETUP_TOKEN":                  SetupToken,

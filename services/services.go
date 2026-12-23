@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
 
 	laravel "go.laravel.com"
@@ -12,9 +13,11 @@ import (
 )
 
 type Services struct {
-	Authelia  *authelia.Store
-	Health    authelia.Healther
-	Restarter authelia.Restarter
+	Authelia *authelia.Store
+	// InternalURL is where this application reaches Authelia.
+	InternalURL string
+	Health      authelia.Healther
+	Restarter   authelia.Restarter
 	// Container inspects Authelia's container, or is nil without Docker.
 	Container authelia.ConfigLister
 	// Commander runs Authelia's command line, or is nil without Docker.
@@ -23,7 +26,8 @@ type Services struct {
 }
 
 func New(env *config.Env, app *laravel.App) Services {
-	health := authelia.HealthEndpoint{URL: env.String("AUTHELIA_URL", "http://authelia:9091")}
+	internalURL := strings.TrimRight(env.String("AUTHELIA_URL", "http://authelia:9091"), "/")
+	health := authelia.HealthEndpoint{URL: internalURL}
 
 	var (
 		restarter authelia.Restarter = authelia.ManualRestart{}
@@ -47,6 +51,7 @@ func New(env *config.Env, app *laravel.App) Services {
 	)
 	store.UsersFile = env.String("AUTHELIA_USERS_FILE")
 	store.ExternalProvider = env.Bool("OIDC_EXTERNAL_PROVIDER")
+	store.PortalURL = env.String("AUTHELIA_PORTAL_URL")
 
 	// Authelia refuses to start while a configuration file it's told to load
 	// is missing, so an existing installation gets its oidc.yml before anyone
@@ -58,12 +63,13 @@ func New(env *config.Env, app *laravel.App) Services {
 	}
 
 	return Services{
-		Authelia:   store,
-		Health:     health,
-		Restarter:  restarter,
-		Container:  container,
-		Commander:  commander,
-		SetupToken: &SetupToken{value: env.String("SETUP_TOKEN")},
+		Authelia:    store,
+		InternalURL: internalURL,
+		Health:      health,
+		Restarter:   restarter,
+		Container:   container,
+		Commander:   commander,
+		SetupToken:  &SetupToken{value: env.String("SETUP_TOKEN")},
 	}
 }
 

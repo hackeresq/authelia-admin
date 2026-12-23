@@ -23,6 +23,8 @@ import (
 	"app/handlers/secondfactors"
 	"app/handlers/sessions"
 	"app/handlers/setup"
+	"app/handlers/signinsettings"
+	"app/handlers/ssologins"
 	"app/handlers/users"
 )
 
@@ -43,6 +45,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
 			route.Get("/login", sessions.Create).Name("login")
 			route.Post("/login", sessions.Store).Middleware(middleware.ThrottlePerMinute(5).WithBucket("login"))
+
+			route.Get("/auth/authelia", ssologins.Create).Name("login.authelia")
+			route.Get("/auth/authelia/callback", ssologins.Store)
 		})
 
 		route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
@@ -76,6 +81,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Post("/bans", bans.Store).Name("bans.store")
 			route.Delete("/bans/{kind}/{ban}", bans.Destroy).Where("kind", routing.In("user", "ip")).Name("bans.destroy")
 
+			route.Get("/settings/sign-in", signinsettings.Edit).Name("settings.sign-in")
+			route.Put("/settings/sign-in", signinsettings.Update).Timeout(restartTimeout).Name("settings.sign-in.update")
 			route.Get("/settings/email", emailsettings.Edit).Name("settings.email")
 			route.Put("/settings/email", emailsettings.Update).Timeout(restartTimeout).Name("settings.email.update")
 			route.Post("/settings/email/test", emailtests.Store).

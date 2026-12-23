@@ -98,11 +98,20 @@ const oidcHeader = "# Managed by authelia-admin. Changes made here by hand are o
 // rejects an OpenID Connect provider without clients, so with none the file
 // holds no configuration at all.
 func (s *Store) RenderOIDC(clients []Client) ([]byte, error) {
+	sso, err := s.SingleSignOn()
+	if err != nil {
+		return nil, err
+	}
+
+	clients = slices.Clone(clients)
+	if sso.Enabled {
+		clients = append(clients, sso.client(s.AdminGroup))
+	}
+
 	if len(clients) == 0 {
 		return []byte(oidcHeader + "{}\n"), nil
 	}
 
-	clients = slices.Clone(clients)
 	slices.SortFunc(clients, func(a, b Client) int { return strings.Compare(a.ID, b.ID) })
 	var document oidcDocument
 	policies := map[string]authorizationPolicy{}

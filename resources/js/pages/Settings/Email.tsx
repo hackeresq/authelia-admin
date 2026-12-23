@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import SettingsTabs from '../../components/SettingsTabs';
 import { Button, Card, Field, PageHeader, Select, TextInput } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 
@@ -54,10 +55,11 @@ export default function Email({ editable, mailer, hasPassword }: Props) {
 
     return (
         <AppLayout title="Email">
-            <PageHeader
-                title="Email"
-                description="Authelia emails users when they register a second factor or reset their password."
-            />
+            <PageHeader title="Settings" />
+            <SettingsTabs />
+            <p className="mb-6 max-w-2xl text-sm text-slate-600">
+                Authelia emails users when they register a second factor or reset their password.
+            </p>
 
             {!editable ? (
                 <Card className="max-w-2xl p-6 text-sm text-slate-700">

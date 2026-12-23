@@ -91,6 +91,36 @@ func SetMailer(ctx context.Context, mailer *authelia.Mailer) error {
 	return restartOrRestore(ctx, func() error { return store.RestoreConfig(previous) })
 }
 
+// SetSingleSignOn changes whether administrators sign in through Authelia.
+// Turning it on or off changes the clients Authelia serves, so it deploys.
+func SetSingleSignOn(ctx context.Context, enabled, required bool, redirectURI string) error {
+	store := services.From(ctx).Authelia
+
+	previous, err := store.SingleSignOn()
+	if err != nil {
+		return err
+	}
+
+	changed := previous
+	changed.Enabled, changed.Required, changed.RedirectURI = enabled, required, redirectURI
+	if _, err := store.SaveSingleSignOn(changed); err != nil {
+		return err
+	}
+
+	if previous.Enabled == enabled && previous.RedirectURI == redirectURI {
+		return nil
+	}
+
+	err = Deploy(ctx)
+	if err != nil && !errors.Is(err, authelia.ErrManualRestart) {
+		if _, restoreErr := store.SaveSingleSignOn(previous); restoreErr != nil {
+			return fmt.Errorf("%w; restoring the sign-in settings failed too: %w", err, restoreErr)
+		}
+	}
+
+	return err
+}
+
 func desiredOIDC(ctx context.Context) ([]byte, error) {
 	clients, err := model.Query[models.Client]().Get(ctx)
 	if err != nil {

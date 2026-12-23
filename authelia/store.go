@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -33,6 +34,9 @@ type Store struct {
 	// UsersFile overrides where this application finds the users file, for
 	// a configuration that doesn't name it in plain YAML.
 	UsersFile string
+	// PortalURL overrides where users reach Authelia, for a configuration
+	// that doesn't name it in plain YAML.
+	PortalURL string
 	// ExternalProvider leaves the OpenID Connect secrets and signing keys to
 	// Authelia's own configuration, so oidc.yml only holds clients.
 	ExternalProvider bool
@@ -128,6 +132,15 @@ func (s *Store) Notifications() (contents string, written time.Time, available b
 	}
 
 	return string(file), info.ModTime(), true
+}
+
+// Portal returns where users reach Authelia, or "" when that's unknown.
+func (s *Store) Portal() string {
+	if s.PortalURL != "" {
+		return strings.TrimRight(s.PortalURL, "/")
+	}
+
+	return strings.TrimRight(s.Inspect().PortalURL, "/")
 }
 
 // OIDCPath is oidc.yml as Authelia's container sees it.
