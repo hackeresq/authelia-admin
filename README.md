@@ -24,7 +24,7 @@ git clone https://github.com/hackeresq/authelia-admin.git
 cd authelia-admin && docker compose up -d
 ```
 
-That pulls `ghcr.io/hackeresq/authelia-admin:latest`, which a GitHub Action publishes for `linux/amd64` and
+That pulls `ghcr.io/hackeresq/authelia-admin:latest`, which a GitHub Action publishes, once the tests pass, for `linux/amd64` and
 `linux/arm64` on every push to `main` (version tags like `v1.2.3` also publish `1.2.3` and `1.2`). To build your own
 checkout instead, add `--build`.
 
