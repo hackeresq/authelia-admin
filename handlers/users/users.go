@@ -132,12 +132,20 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Users/Edit", inertia.Props{
-		"user":       user,
-		"groups":     groups,
-		"adminGroup": store.AdminGroup,
-		"isSelf":     user.Username == models.CurrentAdmin(r).Username,
-	})
+	props := inertia.Props{
+		"user":                  user,
+		"groups":                groups,
+		"adminGroup":            store.AdminGroup,
+		"isSelf":                user.Username == models.CurrentAdmin(r).Username,
+		"canResetSecondFactors": services.From(r).Commander != nil,
+	}
+	if factors, err := store.SecondFactors(r, user.Username); err == nil {
+		props["secondFactors"] = factors
+	} else if !errors.Is(err, authelia.ErrNoDatabase) {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Users/Edit", props)
 }
 
 func Update(r *web.Request) *web.Response {

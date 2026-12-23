@@ -14,6 +14,7 @@ import (
 	"app/actions"
 	"app/authelia"
 	"app/models"
+	"app/services"
 )
 
 type NewClient struct {
@@ -21,15 +22,15 @@ type NewClient struct {
 	ClientSettings
 }
 
-func (f *NewClient) Rules() validation.Rules {
-	return validation.For(f, append(f.ClientSettings.fields(),
+func (f *NewClient) Rules(r *web.Request) (validation.Rules, error) {
+	return validation.For(f, append(f.ClientSettings.fields(r),
 		rule.Field(&f.ClientID,
 			rule.Required,
 			rule.Max(100),
 			rule.Regex(`^[A-Za-z0-9._~-]+$`),
 			model.Unique[models.Client](),
 		),
-	)...)
+	)...), nil
 }
 
 type ClientSettings struct {
@@ -40,16 +41,39 @@ type ClientSettings struct {
 	TokenAuthMethod string   `json:"token_auth_method"`
 	RedirectURIs    []string `json:"redirect_uris"`
 	Scopes          []string `json:"scopes"`
+	ConsentMode     string   `json:"consent_mode"`
+	ConsentDuration string   `json:"consent_duration"`
+	AllowedGroups   []string `json:"allowed_groups"`
+	Lifespan        string   `json:"lifespan"`
+	AccessToken     string   `json:"access_token_lifespan"`
+	RefreshToken    string   `json:"refresh_token_lifespan"`
+	IDToken         string   `json:"id_token_lifespan"`
 }
 
-func (f *ClientSettings) Rules() validation.Rules {
-	return validation.For(f, f.fields()...)
+func (f *ClientSettings) Rules(r *web.Request) (validation.Rules, error) {
+	return validation.For(f, f.fields(r)...), nil
 }
 
-func (f *ClientSettings) fields() []validation.FieldRules {
+// duration matches what Authelia reads as a length of time, like 1h or 90 minutes.
+var duration = rule.Message(
+	rule.Regex(`^\d+ ?(seconds?|minutes?|hours?|days?|weeks?|months?|years?|[smhdwMy])$`),
+	"The :attribute must be a duration like 1h, 90 minutes, or 2 weeks.",
+)
+
+func (f *ClientSettings) fields(r *web.Request) []validation.FieldRules {
+	inspection := services.From(r).Authelia.Inspect()
+	policies := append([]string{models.PolicyOneFactor, models.PolicyTwoFactor}, inspection.Policies...)
+
 	return []validation.FieldRules{
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
-		rule.Field(&f.Policy, rule.Required, rule.In(models.PolicyOneFactor, models.PolicyTwoFactor)),
+		rule.Field(&f.Policy, rule.Required, rule.In(policies...)),
+		rule.Field(&f.ConsentMode, rule.In(models.ConsentModes...)),
+		rule.Field(&f.ConsentDuration, duration),
+		rule.Field(&f.AllowedGroups, rule.Max(50), rule.Each(rule.Required, rule.Max(64), rule.Distinct)),
+		rule.Field(&f.Lifespan, rule.In(inspection.Lifespans...)),
+		rule.Field(&f.AccessToken, duration),
+		rule.Field(&f.RefreshToken, duration),
+		rule.Field(&f.IDToken, duration),
 		rule.Field(&f.TokenAuthMethod, rule.In(models.TokenAuthBasic, models.TokenAuthPost)),
 		rule.Field(&f.RedirectURIs,
 			rule.Required,
@@ -73,8 +97,40 @@ func absoluteURI(_ context.Context, field validation.Field) error {
 	return nil
 }
 
+// conflict returns the field and message of a combination of settings that
+// Authelia can't express, or "" when the settings fit together.
+func (f ClientSettings) conflict() (field, message string) {
+	custom := f.Policy != models.PolicyOneFactor && f.Policy != models.PolicyTwoFactor
+
+	switch {
+	case custom && len(f.AllowedGroups) > 0:
+		return "allowed_groups", "A custom policy already decides who may sign in. Choose one or two factors to limit the client to groups."
+	case f.Lifespan != "" && !f.tokenLifespans().IsZero():
+		return "lifespan", "Choose a named lifespan or set lifespans for this client, not both."
+	}
+
+	return "", ""
+}
+
+func (f ClientSettings) tokenLifespans() authelia.TokenLifespans {
+	return authelia.TokenLifespans{AccessToken: f.AccessToken, RefreshToken: f.RefreshToken, IDToken: f.IDToken}
+}
+
+func (f ClientSettings) allowedGroups() []string {
+	if f.AllowedGroups == nil {
+		return []string{}
+	}
+
+	return f.AllowedGroups
+}
+
 func (f ClientSettings) values() db.Values {
 	return db.Values{
+		"consent_mode":      f.ConsentMode,
+		"consent_duration":  f.ConsentDuration,
+		"allowed_groups":    db.NewJSON(f.allowedGroups()),
+		"lifespan":          f.Lifespan,
+		"token_lifespans":   db.NewJSON(f.tokenLifespans()),
 		"name":              f.Name,
 		"public":            f.Public,
 		"policy":            f.Policy,
@@ -103,13 +159,39 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Create(r *web.Request) *web.Response {
-	return inertia.Render("Clients/Create", inertia.Props{"scopes": models.ClientScopes})
+	options, err := formOptions(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Clients/Create", options)
+}
+
+// formOptions returns the choices a client's form offers.
+func formOptions(r *web.Request) (inertia.Props, error) {
+	store := services.From(r).Authelia
+	inspection := store.Inspect()
+
+	groups, err := store.Groups()
+	if err != nil {
+		return nil, err
+	}
+
+	return inertia.Props{
+		"scopes":    models.ClientScopes,
+		"policies":  append([]string{}, inspection.Policies...),
+		"lifespans": append([]string{}, inspection.Lifespans...),
+		"groups":    groups,
+	}, nil
 }
 
 func Store(r *web.Request) *web.Response {
 	form, err := r.Validate[NewClient]()
 	if err != nil {
 		return web.Fail(err)
+	}
+	if field, message := form.conflict(); field != "" {
+		return web.Invalid(field, message)
 	}
 
 	client := models.Client{
@@ -121,6 +203,11 @@ func Store(r *web.Request) *web.Response {
 		TokenAuthMethod: form.TokenAuthMethod,
 		RedirectURIs:    db.NewJSON(form.RedirectURIs),
 		Scopes:          db.NewJSON(form.Scopes),
+		ConsentMode:     form.ConsentMode,
+		ConsentDuration: form.ConsentDuration,
+		AllowedGroups:   db.NewJSON(form.allowedGroups()),
+		Lifespan:        form.Lifespan,
+		TokenLifespans:  db.NewJSON(form.tokenLifespans()),
 	}
 
 	if !client.Public {
@@ -155,10 +242,13 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Clients/Edit", inertia.Props{
-		"client": client,
-		"scopes": models.ClientScopes,
-	})
+	options, err := formOptions(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	options["client"] = client
+
+	return inertia.Render("Clients/Edit", options)
 }
 
 func Update(r *web.Request) *web.Response {
@@ -170,6 +260,9 @@ func Update(r *web.Request) *web.Response {
 	form, err := r.Validate[ClientSettings]()
 	if err != nil {
 		return web.Fail(err)
+	}
+	if field, message := form.conflict(); field != "" {
+		return web.Invalid(field, message)
 	}
 
 	values := form.values()

@@ -3,9 +3,9 @@ import { useState } from 'react';
 import ClientForm from '../../components/ClientForm';
 import { Button, Card, PageHeader } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import type { Client } from '../../types';
+import type { Client, ClientOptions } from '../../types';
 
-export default function Edit({ client, scopes }: { client: Client; scopes: string[] }) {
+export default function Edit({ client, ...options }: ClientOptions & { client: Client }) {
     const { clientSecret } = usePage().flash;
     const [copied, setCopied] = useState(false);
 
@@ -47,7 +47,7 @@ export default function Edit({ client, scopes }: { client: Client; scopes: strin
                 </div>
             )}
 
-            <ClientForm key={client.updated_at} client={client} scopes={scopes} />
+            <ClientForm key={client.updated_at} client={client} options={options} />
 
             <Card className="mt-10 max-w-2xl divide-y divide-slate-100">
                 {!client.public && (

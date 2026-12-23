@@ -138,3 +138,22 @@ func TestOIDCKeepsItsSecretsBetweenRenders(t *testing.T) {
 		t.Error("clients aren't ordered by ID")
 	}
 }
+
+func TestAutheliasOwnTemplateDoesntCountAsAConfiguration(t *testing.T) {
+	store := NewStore(t.TempDir(), "/config", "admins")
+	template := "###############\n##   Authelia Configuration   ##\n###############\n# storage:\n#   local: {}\nidentity_validation:\n  reset_password:\n    jwt_secret: 'a_very_important_secret'\nsession:\n  secret: 'insecure_session_secret'\n"
+	if err := os.WriteFile(filepath.Join(store.Dir, configFile), []byte(template), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if store.ConfigExists() {
+		t.Fatal("the template Authelia's image writes was taken for a configuration")
+	}
+
+	if err := store.WriteConfig(Bootstrap{Domain: "example.com", URL: "https://auth.example.com", Policy: "two_factor"}); err != nil {
+		t.Fatal(err)
+	}
+	if !store.ConfigExists() {
+		t.Error("the written configuration doesn't count as one")
+	}
+}

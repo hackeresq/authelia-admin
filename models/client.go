@@ -35,9 +35,17 @@ type Client struct {
 	TokenAuthMethod string            `json:"token_auth_method"`
 	RedirectURIs    db.JSON[[]string] `json:"redirect_uris" db:"redirect_uris"`
 	Scopes          db.JSON[[]string] `json:"scopes"`
-	CreatedAt       time.Time         `json:"created_at"`
-	UpdatedAt       time.Time         `json:"updated_at"`
+	ConsentMode     string            `json:"consent_mode"`
+	ConsentDuration string            `json:"consent_duration"`
+	AllowedGroups   db.JSON[[]string] `json:"allowed_groups"`
+	// Lifespan names a custom lifespan that configuration.yml defines.
+	Lifespan       string                           `json:"lifespan"`
+	TokenLifespans db.JSON[authelia.TokenLifespans] `json:"token_lifespans"`
+	CreatedAt      time.Time                        `json:"created_at"`
+	UpdatedAt      time.Time                        `json:"updated_at"`
 }
+
+var ConsentModes = []string{"auto", "explicit", "implicit", "pre-configured"}
 
 func (c Client) Config() authelia.Client {
 	return authelia.Client{
@@ -50,5 +58,10 @@ func (c Client) Config() authelia.Client {
 		RedirectURIs:    c.RedirectURIs.V,
 		Scopes:          c.Scopes.V,
 		TokenAuthMethod: c.TokenAuthMethod,
+		ConsentMode:     c.ConsentMode,
+		ConsentDuration: c.ConsentDuration,
+		Lifespan:        c.Lifespan,
+		AllowedGroups:   c.AllowedGroups.V,
+		TokenLifespans:  c.TokenLifespans.V,
 	}
 }

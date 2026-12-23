@@ -3,6 +3,7 @@ package feature_test
 import (
 	"context"
 	"net/url"
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
@@ -11,6 +12,7 @@ import (
 
 	"app/authelia"
 	"app/models"
+	"app/services"
 )
 
 func clientForm() url.Values {
@@ -137,4 +139,42 @@ func TestAdministratorsCanDeleteAClient(t *testing.T) {
 	client.Delete(client.Route("clients.destroy", &created)).AssertRedirect("/clients")
 
 	client.AssertModelMissing(&created)
+}
+
+func TestAClientCanBeLimitedToGroupsWithItsOwnLifespans(t *testing.T) {
+	client := actingAsAdmin(t)
+	services.From(client.Context()).Restarter = &fakeRestarter{}
+
+	form := clientForm()
+	form["allowed_groups[]"] = []string{"family", "admins"}
+	form.Set("consent_mode", "pre-configured")
+	form.Set("consent_duration", "1 week")
+	form.Set("access_token_lifespan", "2h")
+	created := createClient(t, client, form)
+
+	if created.ConsentMode != "pre-configured" || len(created.AllowedGroups.V) != 2 || created.TokenLifespans.V.AccessToken != "2h" {
+		t.Fatalf("client stored as %+v", created)
+	}
+
+	client.Post("/deployments", nil)
+
+	live := liveOIDC(t, client.Context())
+	for _, want := range []string{"default_policy: deny", "subject: group:family", "subject: group:admins", "access_token: 2h", "consent_mode: pre-configured", "pre_configured_consent_duration: 1 week"} {
+		if !strings.Contains(live, want) {
+			t.Errorf("oidc.yml lacks %q", want)
+		}
+	}
+}
+
+func TestClientSettingsThatDontFitTogetherAreRejected(t *testing.T) {
+	client := actingAsAdmin(t)
+
+	form := clientForm()
+	form.Set("policy", "a_policy_nobody_defined")
+	client.Post("/clients", form).AssertInvalid("policy")
+
+	form = clientForm()
+	form.Set("access_token_lifespan", "a while")
+	form.Set("consent_mode", "sometimes")
+	client.Post("/clients", form).AssertInvalid("access_token_lifespan", "consent_mode")
 }

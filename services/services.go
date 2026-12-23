@@ -16,7 +16,9 @@ type Services struct {
 	Health    authelia.Healther
 	Restarter authelia.Restarter
 	// Container inspects Authelia's container, or is nil without Docker.
-	Container  authelia.ConfigLister
+	Container authelia.ConfigLister
+	// Commander runs Authelia's command line, or is nil without Docker.
+	Commander  authelia.Commander
 	SetupToken *SetupToken
 }
 
@@ -26,6 +28,7 @@ func New(env *config.Env, app *laravel.App) Services {
 	var (
 		restarter authelia.Restarter = authelia.ManualRestart{}
 		container authelia.ConfigLister
+		commander authelia.Commander
 	)
 	if host := env.String("DOCKER_HOST"); host != "" {
 		docker := authelia.Docker{
@@ -34,7 +37,7 @@ func New(env *config.Env, app *laravel.App) Services {
 			Health:    health,
 			Timeout:   time.Duration(env.Int("AUTHELIA_RESTART_TIMEOUT", 60)) * time.Second,
 		}
-		restarter, container = docker, docker
+		restarter, container, commander = docker, docker, docker
 	}
 
 	store := authelia.NewStore(
@@ -59,6 +62,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		Health:     health,
 		Restarter:  restarter,
 		Container:  container,
+		Commander:  commander,
 		SetupToken: &SetupToken{value: env.String("SETUP_TOKEN")},
 	}
 }

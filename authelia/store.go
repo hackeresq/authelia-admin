@@ -2,6 +2,7 @@
 package authelia
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,9 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
+
+	"go.yaml.in/yaml/v3"
 )
 
 const (
@@ -40,10 +44,32 @@ func NewStore(dir, internalDir, adminGroup string) *Store {
 	return &Store{Dir: dir, InternalDir: internalDir, AdminGroup: adminGroup}
 }
 
+// ConfigExists reports whether Authelia has a configuration someone wrote.
+// Authelia's container image writes its configuration template on its first
+// start, which configures nothing, so that file doesn't count.
 func (s *Store) ConfigExists() bool {
-	_, err := os.Stat(s.path(configFile))
+	contents, err := os.ReadFile(s.path(configFile))
 
-	return err == nil
+	return err == nil && !isTemplate(contents)
+}
+
+func isTemplate(contents []byte) bool {
+	if !bytes.Contains(contents, []byte("Authelia Configuration")) {
+		return false
+	}
+
+	var settings map[string]any
+	if err := yaml.Unmarshal(contents, &settings); err != nil {
+		return false
+	}
+
+	for _, section := range []string{"authentication_backend", "storage", "access_control", "notifier"} {
+		if _, configured := settings[section]; configured {
+			return false
+		}
+	}
+
+	return true
 }
 
 // SetupNeeded reports whether Authelia still lacks a configuration or an
@@ -81,6 +107,27 @@ func (s *Store) Incompatibility() string {
 	}
 
 	return ""
+}
+
+// Notifications returns the emails Authelia wrote to a file instead of
+// sending them, and false when it sends its email or the file is out of reach.
+func (s *Store) Notifications() (contents string, written time.Time, available bool) {
+	relative, inside := s.shared(s.Inspect().NotificationsPath)
+	if !inside {
+		return "", time.Time{}, false
+	}
+
+	info, err := os.Stat(s.path(relative))
+	if err != nil {
+		return "", time.Time{}, true
+	}
+
+	file, err := s.read(relative)
+	if err != nil {
+		return "", time.Time{}, false
+	}
+
+	return string(file), info.ModTime(), true
 }
 
 // OIDCPath is oidc.yml as Authelia's container sees it.

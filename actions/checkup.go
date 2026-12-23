@@ -105,6 +105,10 @@ func ImportClients(ctx context.Context) (int, error) {
 			TokenAuthMethod: client.TokenAuthMethod,
 			RedirectURIs:    db.NewJSON(client.RedirectURIs),
 			Scopes:          db.NewJSON(client.Scopes),
+			ConsentMode:     client.ConsentMode,
+			ConsentDuration: client.ConsentDuration,
+			AllowedGroups:   db.NewJSON([]string{}),
+			Lifespan:        client.Lifespan,
 		}
 		if err := model.Create(ctx, &imported); err != nil {
 			return 0, err

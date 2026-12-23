@@ -33,15 +33,25 @@ services:
         depends_on:
             - docker-proxy
 
-    # Lets authelia-admin restart containers, and nothing else, so it never
-    # holds the Docker socket itself.
+    # Stands between authelia-admin and the Docker socket, and only lets through
+    # what it needs: inspecting and restarting the authelia container, and
+    # running Authelia's own command line inside it (for second factors and bans).
     docker-proxy:
-        image: tecnativa/docker-socket-proxy:latest
+        image: wollomatic/socket-proxy:1
         restart: unless-stopped
-        environment:
-            CONTAINERS: 1
-            ALLOW_RESTARTS: 1
-            POST: 0
+        # Needs to read the Docker socket. To drop root, use "65534:<docker group id>".
+        user: '0:0'
+        read_only: true
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges
+        command:
+            - '-loglevel=info'
+            - '-listenip=0.0.0.0'
+            - '-allowfrom=authelia-admin'
+            - '-allowGET=/(v1\.[0-9]{1,2}/)?(containers/authelia/json|exec/[a-f0-9]+/json)'
+            - '-allowPOST=/(v1\.[0-9]{1,2}/)?(containers/authelia/(restart|exec)|exec/[a-f0-9]+/start)'
         volumes:
             - /var/run/docker.sock:/var/run/docker.sock:ro
 

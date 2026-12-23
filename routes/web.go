@@ -9,11 +9,15 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/activity"
+	"app/handlers/bans"
 	"app/handlers/clientimports"
 	"app/handlers/clients"
 	"app/handlers/clientsecrets"
 	"app/handlers/dashboard"
 	"app/handlers/deployments"
+	"app/handlers/notifications"
+	"app/handlers/secondfactors"
 	"app/handlers/sessions"
 	"app/handlers/setup"
 	"app/handlers/users"
@@ -54,6 +58,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 			})
 			route.Post("/clients/{client}/secret", clientsecrets.Store).Name("clients.secret.store")
 			route.Post("/client-imports", clientimports.Store).Name("client-imports.store")
+
+			route.Delete("/users/{user}/second-factors/{factor}", secondfactors.Destroy).Name("users.second-factors.destroy")
+
+			route.Get("/notifications", notifications.Show).Name("notifications")
+			route.Get("/activity", activity.Index).Name("activity")
+			route.Post("/bans", bans.Store).Name("bans.store")
+			route.Delete("/bans/{kind}/{ban}", bans.Destroy).Where("kind", routing.In("user", "ip")).Name("bans.destroy")
 
 			route.Post("/deployments", deployments.Store).Name("deployments.store")
 		})

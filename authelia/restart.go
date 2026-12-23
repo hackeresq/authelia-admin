@@ -1,10 +1,12 @@
 package authelia
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -192,4 +194,99 @@ func (d Docker) ConfigFiles(ctx context.Context) ([]string, error) {
 // ConfigLister reports which configuration files Authelia loads.
 type ConfigLister interface {
 	ConfigFiles(ctx context.Context) ([]string, error)
+}
+
+// Commander runs Authelia's own command line, for the changes that only it
+// can make to its database.
+type Commander interface {
+	// Run runs the authelia command with the given arguments and returns
+	// what it printed.
+	Run(ctx context.Context, arguments ...string) (string, error)
+}
+
+// Run runs the authelia command inside Authelia's container, so it uses the
+// same version, configuration, and database as Authelia itself.
+func (d Docker) Run(ctx context.Context, arguments ...string) (string, error) {
+	client, base, err := d.client()
+	if err != nil {
+		return "", err
+	}
+
+	var created struct{ Id string }
+	create := map[string]any{"AttachStdout": true, "AttachStderr": true, "Tty": true, "Cmd": append([]string{"authelia"}, arguments...)}
+	if err := d.post(ctx, client, base+"/containers/"+url.PathEscape(d.Container)+"/exec", create, http.StatusCreated, &created); err != nil {
+		return "", fmt.Errorf("run authelia %s: %w", strings.Join(arguments, " "), err)
+	}
+
+	var output strings.Builder
+	if err := d.post(ctx, client, base+"/exec/"+created.Id+"/start", map[string]any{"Detach": false, "Tty": true}, http.StatusOK, &output); err != nil {
+		return "", fmt.Errorf("run authelia %s: %w", strings.Join(arguments, " "), err)
+	}
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/exec/"+created.Id+"/json", nil)
+	if err != nil {
+		return "", err
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("run authelia %s: %w", strings.Join(arguments, " "), err)
+	}
+	defer response.Body.Close()
+
+	var finished struct{ ExitCode int }
+	if err := json.NewDecoder(response.Body).Decode(&finished); err != nil {
+		return "", fmt.Errorf("run authelia %s: %w", strings.Join(arguments, " "), err)
+	}
+
+	printed := strings.TrimSpace(output.String())
+	if finished.ExitCode != 0 {
+		return printed, &CommandError{Arguments: arguments, Output: printed}
+	}
+
+	return printed, nil
+}
+
+// CommandError reports that an authelia command ran and failed.
+type CommandError struct {
+	Arguments []string
+	Output    string
+}
+
+func (e *CommandError) Error() string {
+	lines := strings.Split(e.Output, "\n")
+
+	return "authelia " + strings.Join(e.Arguments, " ") + " failed: " + strings.TrimPrefix(strings.TrimSpace(lines[0]), "Error: ")
+}
+
+// post sends a JSON body, and decodes the answer into a struct or copies it
+// into a strings.Builder.
+func (d Docker) post(ctx context.Context, client *http.Client, endpoint string, body any, want int, into any) error {
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(encoded))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/json")
+
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != want {
+		return fmt.Errorf("Docker answered %s for container %q", response.Status, d.Container)
+	}
+
+	if output, ok := into.(*strings.Builder); ok {
+		_, err = io.Copy(output, response.Body)
+
+		return err
+	}
+
+	return json.NewDecoder(response.Body).Decode(into)
 }

@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import type { Client } from '../types';
+import type { Client, ClientOptions } from '../types';
 import ListInput from './ListInput';
 import { Button, ButtonLink, Card, Checkbox, Field, Select, TextInput } from './ui';
 
@@ -14,7 +14,8 @@ const scopeHints: Record<string, string> = {
     phone: 'Phone number.',
 };
 
-export default function ClientForm({ client, scopes }: { client?: Client; scopes: string[] }) {
+export default function ClientForm({ client, options }: { client?: Client; options: ClientOptions }) {
+    const { scopes, policies, lifespans, groups } = options;
     const { data, setData, post, put, processing, errors } = useForm({
         client_id: client?.client_id ?? '',
         name: client?.name ?? '',
@@ -24,7 +25,16 @@ export default function ClientForm({ client, scopes }: { client?: Client; scopes
         token_auth_method: client?.token_auth_method ?? 'client_secret_basic',
         redirect_uris: client?.redirect_uris ?? [],
         scopes: client?.scopes ?? ['openid', 'profile', 'email', 'groups'],
+        consent_mode: client?.consent_mode ?? '',
+        consent_duration: client?.consent_duration ?? '',
+        allowed_groups: client?.allowed_groups ?? [],
+        lifespan: client?.lifespan ?? '',
+        access_token_lifespan: client?.token_lifespans.access_token ?? '',
+        refresh_token_lifespan: client?.token_lifespans.refresh_token ?? '',
+        id_token_lifespan: client?.token_lifespans.id_token ?? '',
     });
+
+    const customPolicy = data.policy !== 'one_factor' && data.policy !== 'two_factor';
 
     const allErrors = errors as Record<string, string | undefined>;
 
@@ -99,14 +109,38 @@ export default function ClientForm({ client, scopes }: { client?: Client; scopes
                     error={errors.policy}
                     hint="What Authelia asks of a user who signs in to this application."
                 >
-                    <Select
-                        value={data.policy}
-                        onChange={(event) => setData('policy', event.target.value as Client['policy'])}
-                    >
+                    <Select value={data.policy} onChange={(event) => setData('policy', event.target.value)}>
                         <option value="two_factor">Two factors (password and a second factor)</option>
                         <option value="one_factor">One factor (password only)</option>
+                        {policies.map((policy) => (
+                            <option key={policy} value={policy}>
+                                {policy} (from configuration.yml)
+                            </option>
+                        ))}
                     </Select>
                 </Field>
+
+                {!customPolicy && (
+                    <div>
+                        <span className="block text-sm font-medium text-slate-800">Allowed groups</span>
+                        <span className="mt-0.5 block text-sm text-slate-500">
+                            Only members of these groups may sign in to this application. Leave empty to allow every
+                            user.
+                        </span>
+                        <div className="mt-1.5">
+                            <ListInput
+                                values={data.allowed_groups}
+                                onChange={(values) => setData('allowed_groups', values)}
+                                suggestions={groups}
+                                placeholder="Group name"
+                                errors={data.allowed_groups.map((_, index) => allErrors[`allowed_groups.${index}`])}
+                            />
+                        </div>
+                        {errors.allowed_groups && (
+                            <p className="mt-1.5 text-sm text-red-600">{errors.allowed_groups}</p>
+                        )}
+                    </div>
+                )}
 
                 <fieldset>
                     <legend className="text-sm font-medium text-slate-800">Scopes</legend>
@@ -157,6 +191,83 @@ export default function ClientForm({ client, scopes }: { client?: Client; scopes
                             <option value="">Any method Authelia accepts</option>
                         </Select>
                     </Field>
+                )}
+            </Card>
+
+            <Card className="space-y-4 p-6">
+                <Field
+                    label="Consent"
+                    error={errors.consent_mode}
+                    hint="Whether Authelia asks users to approve what the application may read about them."
+                >
+                    <Select value={data.consent_mode} onChange={(event) => setData('consent_mode', event.target.value)}>
+                        <option value="">Authelia's default (ask every time)</option>
+                        <option value="explicit">Ask every time</option>
+                        <option value="pre-configured">Ask once, then remember</option>
+                        <option value="implicit">Never ask</option>
+                        <option value="auto">Decide from the other settings</option>
+                    </Select>
+                </Field>
+                {data.consent_mode === 'pre-configured' && (
+                    <Field
+                        label="Remember consent for"
+                        error={errors.consent_duration}
+                        hint="A duration like 1 week or 3 months. Leave empty for Authelia's default."
+                    >
+                        <TextInput
+                            value={data.consent_duration}
+                            onChange={(event) => setData('consent_duration', event.target.value)}
+                            placeholder="1 week"
+                        />
+                    </Field>
+                )}
+
+                {lifespans.length > 0 && (
+                    <Field
+                        label="Token lifespans"
+                        error={errors.lifespan}
+                        hint="A set of lifespans that configuration.yml defines, instead of the ones below."
+                    >
+                        <Select value={data.lifespan} onChange={(event) => setData('lifespan', event.target.value)}>
+                            <option value="">Set below, or Authelia's defaults</option>
+                            {lifespans.map((lifespan) => (
+                                <option key={lifespan} value={lifespan}>
+                                    {lifespan}
+                                </option>
+                            ))}
+                        </Select>
+                    </Field>
+                )}
+                {data.lifespan === '' && (
+                    <div>
+                        <span className="block text-sm font-medium text-slate-800">How long tokens last</span>
+                        <span className="mt-0.5 block text-sm text-slate-500">
+                            Durations like 1h or 90 minutes. Leave a field empty for Authelia's default.
+                        </span>
+                        <div className="mt-1.5 grid gap-4 sm:grid-cols-3">
+                            <Field label="Access token" error={errors.access_token_lifespan}>
+                                <TextInput
+                                    value={data.access_token_lifespan}
+                                    onChange={(event) => setData('access_token_lifespan', event.target.value)}
+                                    placeholder="1h"
+                                />
+                            </Field>
+                            <Field label="ID token" error={errors.id_token_lifespan}>
+                                <TextInput
+                                    value={data.id_token_lifespan}
+                                    onChange={(event) => setData('id_token_lifespan', event.target.value)}
+                                    placeholder="1h"
+                                />
+                            </Field>
+                            <Field label="Refresh token" error={errors.refresh_token_lifespan}>
+                                <TextInput
+                                    value={data.refresh_token_lifespan}
+                                    onChange={(event) => setData('refresh_token_lifespan', event.target.value)}
+                                    placeholder="90 minutes"
+                                />
+                            </Field>
+                        </div>
+                    </div>
                 )}
             </Card>
 

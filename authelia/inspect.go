@@ -27,6 +27,29 @@ type Inspection struct {
 	OwnProvider bool
 	// Clients are the clients that configuration.yml defines.
 	Clients []ForeignClient
+	// Policies and Lifespans name the custom OpenID Connect authorization
+	// policies and token lifespans that configuration.yml defines.
+	Policies  []string
+	Lifespans []string
+	// DatabasePath is Authelia's SQLite database as its container sees it,
+	// or "" when it stores its data elsewhere.
+	DatabasePath string
+	// NotificationsPath is the file Authelia writes its emails to, as its
+	// container sees it, or "" when it sends them.
+	NotificationsPath string
+	// SMTP is how Authelia sends email, or nil when it doesn't.
+	SMTP *SMTP
+	// PortalURL is where users reach Authelia.
+	PortalURL string
+}
+
+// SMTP is Authelia's notifier.smtp configuration.
+type SMTP struct {
+	Address  string `yaml:"address" json:"address"`
+	Username string `yaml:"username" json:"username"`
+	Password string `yaml:"password" json:"-"`
+	Sender   string `yaml:"sender" json:"sender"`
+	Subject  string `yaml:"subject" json:"-"`
 }
 
 // ForeignClient is a client defined outside this application.
@@ -47,15 +70,35 @@ type configDocument struct {
 	} `yaml:"authentication_backend"`
 	IdentityProviders struct {
 		OIDC *struct {
-			Clients []map[string]any `yaml:"clients"`
+			Clients               []map[string]any `yaml:"clients"`
+			AuthorizationPolicies map[string]any   `yaml:"authorization_policies"`
+			Lifespans             struct {
+				Custom map[string]any `yaml:"custom"`
+			} `yaml:"lifespans"`
 		} `yaml:"oidc"`
 	} `yaml:"identity_providers"`
+	Storage struct {
+		Local *struct {
+			Path string `yaml:"path"`
+		} `yaml:"local"`
+	} `yaml:"storage"`
+	Notifier struct {
+		Filesystem *struct {
+			Filename string `yaml:"filename"`
+		} `yaml:"filesystem"`
+		SMTP *SMTP `yaml:"smtp"`
+	} `yaml:"notifier"`
+	Session struct {
+		Cookies []struct {
+			AutheliaURL string `yaml:"authelia_url"`
+		} `yaml:"cookies"`
+	} `yaml:"session"`
 }
 
 // Inspect reads configuration.yml without changing it.
 func (s *Store) Inspect() Inspection {
 	contents, err := s.read(configFile)
-	if err != nil || contents == nil {
+	if err != nil || contents == nil || isTemplate(contents) {
 		return Inspection{}
 	}
 
@@ -71,9 +114,22 @@ func (s *Store) Inspect() Inspection {
 
 	if provider := document.IdentityProviders.OIDC; provider != nil {
 		inspection.OwnProvider = true
+		inspection.Policies = sortedKeys(provider.AuthorizationPolicies)
+		inspection.Lifespans = sortedKeys(provider.Lifespans.Custom)
 		for _, settings := range provider.Clients {
-			inspection.Clients = append(inspection.Clients, foreignClient(settings))
+			inspection.Clients = append(inspection.Clients, foreignClient(settings, inspection.Policies))
 		}
+	}
+
+	if local := document.Storage.Local; local != nil {
+		inspection.DatabasePath = local.Path
+	}
+	if filesystem := document.Notifier.Filesystem; filesystem != nil {
+		inspection.NotificationsPath = filesystem.Filename
+	}
+	inspection.SMTP = document.Notifier.SMTP
+	if len(document.Session.Cookies) > 0 {
+		inspection.PortalURL = document.Session.Cookies[0].AutheliaURL
 	}
 
 	return inspection
@@ -101,7 +157,7 @@ func (s *Store) usersPath() (string, error) {
 		return usersFile, nil
 	}
 
-	relative, inside := strings.CutPrefix(path.Clean(configured), path.Clean(s.InternalDir)+"/")
+	relative, inside := s.shared(configured)
 	if !inside {
 		return "", &UsersFileError{Path: configured, InternalDir: s.InternalDir}
 	}
@@ -109,9 +165,25 @@ func (s *Store) usersPath() (string, error) {
 	return relative, nil
 }
 
+// shared turns a path inside Authelia's container into one relative to the
+// shared directory, and reports whether the path is inside that directory.
+func (s *Store) shared(internal string) (string, bool) {
+	return strings.CutPrefix(path.Clean(internal), path.Clean(s.InternalDir)+"/")
+}
+
+func sortedKeys(values map[string]any) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	return keys
+}
+
 var defaultScopes = []string{"openid", "groups", "profile", "email"}
 
-func foreignClient(settings map[string]any) ForeignClient {
+func foreignClient(settings map[string]any, policies []string) ForeignClient {
 	client := ForeignClient{Client: Client{
 		ID:              text(settings["client_id"]),
 		Name:            text(settings["client_name"]),
@@ -122,6 +194,9 @@ func foreignClient(settings map[string]any) ForeignClient {
 		RedirectURIs:    texts(settings["redirect_uris"]),
 		Scopes:          texts(settings["scopes"]),
 		TokenAuthMethod: text(settings["token_endpoint_auth_method"]),
+		ConsentMode:     text(settings["consent_mode"]),
+		ConsentDuration: text(settings["pre_configured_consent_duration"]),
+		Lifespan:        text(settings["lifespan"]),
 	}}
 
 	if client.Name == "" {
@@ -140,8 +215,10 @@ func foreignClient(settings map[string]any) ForeignClient {
 		client.Policy = "two_factor"
 	case "one_factor", "two_factor":
 	default:
-		unsupported("authorization_policy " + client.Policy)
-		client.Policy = "two_factor"
+		if !slices.Contains(policies, client.Policy) {
+			unsupported("authorization_policy " + client.Policy)
+			client.Policy = "two_factor"
+		}
 	}
 
 	switch client.TokenAuthMethod {
@@ -159,7 +236,8 @@ func foreignClient(settings map[string]any) ForeignClient {
 	rendered := client.normalized()
 	for setting, value := range settings {
 		switch setting {
-		case "client_id", "client_name", "client_secret", "public", "authorization_policy", "require_pkce", "redirect_uris", "scopes", "token_endpoint_auth_method":
+		case "client_id", "client_name", "client_secret", "public", "authorization_policy", "require_pkce", "redirect_uris", "scopes",
+			"token_endpoint_auth_method", "consent_mode", "pre_configured_consent_duration", "lifespan":
 		case "grant_types":
 			if !sameSet(texts(value), rendered.GrantTypes) {
 				unsupported(setting)

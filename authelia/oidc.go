@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
 	"fmt"
 	"slices"
@@ -32,14 +34,53 @@ type Client struct {
 	GrantTypes      []string `yaml:"grant_types"`
 	ResponseTypes   []string `yaml:"response_types"`
 	TokenAuthMethod string   `yaml:"token_endpoint_auth_method,omitempty"`
+	// ConsentMode is auto, explicit, implicit, or pre-configured, or "" for
+	// Authelia's default.
+	ConsentMode     string `yaml:"consent_mode,omitempty"`
+	ConsentDuration string `yaml:"pre_configured_consent_duration,omitempty"`
+	// Lifespan names a custom lifespan, either one configuration.yml defines
+	// or the one generated from TokenLifespans.
+	Lifespan string `yaml:"lifespan,omitempty"`
+
+	// AllowedGroups limits the client to members of these groups, through an
+	// authorization policy generated for it.
+	AllowedGroups []string `yaml:"-"`
+	// TokenLifespans gives the client token lifespans of its own.
+	TokenLifespans TokenLifespans `yaml:"-"`
+}
+
+// TokenLifespans holds how long a client's tokens last, as Authelia durations
+// such as "1h". An empty lifespan keeps Authelia's default.
+type TokenLifespans struct {
+	AccessToken  string `yaml:"access_token,omitempty" json:"access_token"`
+	RefreshToken string `yaml:"refresh_token,omitempty" json:"refresh_token"`
+	IDToken      string `yaml:"id_token,omitempty" json:"id_token"`
+}
+
+func (l TokenLifespans) IsZero() bool {
+	return l == TokenLifespans{}
+}
+
+type authorizationPolicy struct {
+	DefaultPolicy string       `yaml:"default_policy"`
+	Rules         []policyRule `yaml:"rules"`
+}
+
+type policyRule struct {
+	Policy  string `yaml:"policy"`
+	Subject string `yaml:"subject"`
 }
 
 type oidcDocument struct {
 	IdentityProviders struct {
 		OIDC struct {
-			HMACSecret string    `yaml:"hmac_secret,omitempty"`
-			JWKS       []oidcKey `yaml:"jwks,omitempty"`
-			Clients    []Client  `yaml:"clients"`
+			HMACSecret string                         `yaml:"hmac_secret,omitempty"`
+			JWKS       []oidcKey                      `yaml:"jwks,omitempty"`
+			Policies   map[string]authorizationPolicy `yaml:"authorization_policies,omitempty"`
+			Lifespans  *struct {
+				Custom map[string]TokenLifespans `yaml:"custom"`
+			} `yaml:"lifespans,omitempty"`
+			Clients []Client `yaml:"clients"`
 		} `yaml:"oidc"`
 	} `yaml:"identity_providers"`
 }
@@ -63,12 +104,36 @@ func (s *Store) RenderOIDC(clients []Client) ([]byte, error) {
 
 	clients = slices.Clone(clients)
 	slices.SortFunc(clients, func(a, b Client) int { return strings.Compare(a.ID, b.ID) })
+	var document oidcDocument
+	policies := map[string]authorizationPolicy{}
+	lifespans := map[string]TokenLifespans{}
+
 	for i := range clients {
 		clients[i] = clients[i].normalized()
+		generated := generatedName(clients[i].ID)
+
+		if len(clients[i].AllowedGroups) > 0 {
+			policy := authorizationPolicy{DefaultPolicy: "deny"}
+			for _, group := range clients[i].AllowedGroups {
+				policy.Rules = append(policy.Rules, policyRule{Policy: clients[i].Policy, Subject: "group:" + group})
+			}
+			policies[generated], clients[i].Policy = policy, generated
+		}
+
+		if !clients[i].TokenLifespans.IsZero() {
+			lifespans[generated], clients[i].Lifespan = clients[i].TokenLifespans, generated
+		}
 	}
 
-	var document oidcDocument
 	document.IdentityProviders.OIDC.Clients = clients
+	if len(policies) > 0 {
+		document.IdentityProviders.OIDC.Policies = policies
+	}
+	if len(lifespans) > 0 {
+		document.IdentityProviders.OIDC.Lifespans = &struct {
+			Custom map[string]TokenLifespans `yaml:"custom"`
+		}{Custom: lifespans}
+	}
 
 	if !s.ExternalProviderInUse() {
 		hmacSecret, signingKey, err := s.oidcSecrets()
@@ -129,6 +194,23 @@ func (s *Store) WriteOIDC(contents []byte) error {
 	return s.write(oidcFile, contents)
 }
 
+// generatedName names the policy and lifespan generated for a client. Authelia
+// reads dots in configuration keys as nesting, so the name only keeps letters
+// and digits of the client's ID, and a digest keeps it unique.
+func generatedName(clientID string) string {
+	plain := strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			return r
+		}
+
+		return '_'
+	}, clientID)
+
+	digest := sha256.Sum256([]byte(clientID))
+
+	return "admin_" + plain + "_" + hex.EncodeToString(digest[:3])
+}
+
 func (c Client) normalized() Client {
 	c.GrantTypes = []string{"authorization_code"}
 	if slices.Contains(c.Scopes, "offline_access") {
@@ -144,6 +226,10 @@ func (c Client) normalized() Client {
 	if c.Public {
 		c.Secret = ""
 		c.TokenAuthMethod = "none"
+	}
+
+	if c.ConsentMode != "pre-configured" {
+		c.ConsentDuration = ""
 	}
 
 	return c

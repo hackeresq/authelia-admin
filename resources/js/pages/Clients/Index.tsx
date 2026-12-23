@@ -48,7 +48,11 @@ export default function Index({ clients, notices }: { clients: Client[]; notices
                                         <Badge>{client.public ? 'Public' : 'Confidential'}</Badge>
                                     </td>
                                     <td className="px-5 py-3 text-slate-700">
-                                        {client.policy === 'two_factor' ? 'Two factors' : 'One factor'}
+                                        {client.policy === 'two_factor'
+                                            ? 'Two factors'
+                                            : client.policy === 'one_factor'
+                                              ? 'One factor'
+                                              : client.policy}
                                     </td>
                                     <td className="px-5 py-3 font-mono text-xs break-all text-slate-600">
                                         {client.redirect_uris.map((uri) => (

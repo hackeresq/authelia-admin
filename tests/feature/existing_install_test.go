@@ -29,6 +29,7 @@ identity_providers:
         client_secret: $pbkdf2-sha512$310000$theirs$hash
         authorization_policy: one_factor
         consent_mode: implicit
+        audience: [https://nextcloud.example.com]
         redirect_uris:
           - https://nextcloud.example.com/apps/oidc_login/oidc
         scopes: [openid, profile, email, groups]
@@ -106,7 +107,7 @@ func TestClientsFromTheConfigurationCanBeImported(t *testing.T) {
 	client.Post("/client-imports", nil).AssertRedirect("/clients").AssertPropCount("notices", 0).AssertPropCount("clients", 2)
 
 	nextcloud := findClient(t, client, "nextcloud")
-	if nextcloud.SecretHash != "$pbkdf2-sha512$310000$theirs$hash" || nextcloud.Policy != "one_factor" || nextcloud.TokenAuthMethod != models.TokenAuthAny {
+	if nextcloud.SecretHash != "$pbkdf2-sha512$310000$theirs$hash" || nextcloud.Policy != "one_factor" || nextcloud.TokenAuthMethod != models.TokenAuthAny || nextcloud.ConsentMode != "implicit" {
 		t.Errorf("nextcloud imported as %+v", nextcloud)
 	}
 
@@ -123,8 +124,8 @@ func TestTheImportNoticeNamesSettingsThatWontCarryOver(t *testing.T) {
 	client := existingInstall(t, existingConfig)
 
 	detail := client.Get("/").Prop[string]("notices.0.detail")
-	if !strings.Contains(detail, "nextcloud (consent_mode)") {
-		t.Errorf("the notice doesn't name nextcloud's consent_mode: %s", detail)
+	if !strings.Contains(detail, "nextcloud (audience)") {
+		t.Errorf("the notice doesn't name nextcloud's audience: %s", detail)
 	}
 }
 

@@ -2,6 +2,8 @@ package authelia
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -81,5 +83,40 @@ func TestDockerGivesUpWhenAutheliaStaysDown(t *testing.T) {
 
 	if err := restarter.Restart(context.Background()); err == nil {
 		t.Error("Restart succeeded although Authelia never became healthy")
+	}
+}
+
+func TestDockerRunsAutheliasCommandLineInItsContainer(t *testing.T) {
+	exit := 0
+	docker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "POST /containers/authelia/exec":
+			body, _ := io.ReadAll(r.Body)
+			if !strings.Contains(string(body), `"Cmd":["authelia","storage","user","totp","delete","zoe"]`) {
+				t.Errorf("exec created with %s", body)
+			}
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"Id":"abc123"}`))
+		case "POST /exec/abc123/start":
+			w.Write([]byte("Error: no TOTP configuration for user 'zoe'\r\nUsage: ...\r\n"))
+		case "GET /exec/abc123/json":
+			fmt.Fprintf(w, `{"ExitCode":%d}`, exit)
+		default:
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	t.Cleanup(docker.Close)
+
+	restarter := Docker{Host: strings.Replace(docker.URL, "http://", "tcp://", 1), Container: "authelia"}
+
+	output, err := restarter.Run(context.Background(), "storage", "user", "totp", "delete", "zoe")
+	if err != nil || !strings.HasPrefix(output, "Error: no TOTP") {
+		t.Errorf("Run() = %q, %v", output, err)
+	}
+
+	exit = 1
+	_, err = restarter.Run(context.Background(), "storage", "user", "totp", "delete", "zoe")
+	if err == nil || err.Error() != "authelia storage user totp delete zoe failed: no TOTP configuration for user 'zoe'" {
+		t.Errorf("a failed command returned %v", err)
 	}
 }
