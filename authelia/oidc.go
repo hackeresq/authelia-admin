@@ -1,0 +1,186 @@
+package authelia
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"fmt"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+)
+
+const (
+	hmacSecretFile = stateDir + "/oidc_hmac_secret"
+	signingKeyFile = stateDir + "/oidc_signing_key.pem"
+)
+
+// Client is an OpenID Connect relying party as Authelia configures it.
+type Client struct {
+	ID              string   `yaml:"client_id"`
+	Name            string   `yaml:"client_name"`
+	Secret          string   `yaml:"client_secret,omitempty"`
+	Public          bool     `yaml:"public"`
+	Policy          string   `yaml:"authorization_policy"`
+	RequirePKCE     bool     `yaml:"require_pkce"`
+	PKCEMethod      string   `yaml:"pkce_challenge_method,omitempty"`
+	RedirectURIs    []string `yaml:"redirect_uris"`
+	Scopes          []string `yaml:"scopes"`
+	GrantTypes      []string `yaml:"grant_types"`
+	ResponseTypes   []string `yaml:"response_types"`
+	TokenAuthMethod string   `yaml:"token_endpoint_auth_method"`
+}
+
+type oidcDocument struct {
+	IdentityProviders struct {
+		OIDC struct {
+			HMACSecret string    `yaml:"hmac_secret"`
+			JWKS       []oidcKey `yaml:"jwks"`
+			Clients    []Client  `yaml:"clients"`
+		} `yaml:"oidc"`
+	} `yaml:"identity_providers"`
+}
+
+type oidcKey struct {
+	ID        string `yaml:"key_id"`
+	Algorithm string `yaml:"algorithm"`
+	Use       string `yaml:"use"`
+	Key       string `yaml:"key"`
+}
+
+const oidcHeader = "# Managed by authelia-admin. Changes made here by hand are overwritten.\n"
+
+// RenderOIDC returns the oidc.yml that configures the given clients. Authelia
+// rejects an OpenID Connect provider without clients, so with none the file
+// holds no configuration at all.
+func (s *Store) RenderOIDC(clients []Client) ([]byte, error) {
+	if len(clients) == 0 {
+		return []byte(oidcHeader + "{}\n"), nil
+	}
+
+	hmacSecret, signingKey, err := s.oidcSecrets()
+	if err != nil {
+		return nil, err
+	}
+
+	clients = slices.Clone(clients)
+	slices.SortFunc(clients, func(a, b Client) int { return strings.Compare(a.ID, b.ID) })
+	for i := range clients {
+		clients[i] = clients[i].normalized()
+	}
+
+	var document oidcDocument
+	document.IdentityProviders.OIDC.HMACSecret = hmacSecret
+	document.IdentityProviders.OIDC.JWKS = []oidcKey{{ID: "main", Algorithm: "RS256", Use: "sig", Key: signingKey}}
+	document.IdentityProviders.OIDC.Clients = clients
+
+	rendered := bytes.NewBufferString(oidcHeader)
+	encoder := yaml.NewEncoder(rendered)
+	encoder.SetIndent(2)
+	if err := encoder.Encode(document); err != nil {
+		return nil, fmt.Errorf("encode %s: %w", oidcFile, err)
+	}
+
+	return rendered.Bytes(), nil
+}
+
+// LiveOIDC returns the oidc.yml Authelia loads now, or nil without one.
+func (s *Store) LiveOIDC() ([]byte, error) {
+	return s.read(oidcFile)
+}
+
+// EnsureOIDC writes an oidc.yml without clients unless one exists, because
+// Authelia refuses to start when a configuration file it's told to load is
+// missing.
+func (s *Store) EnsureOIDC() error {
+	live, err := s.LiveOIDC()
+	if err != nil || live != nil {
+		return err
+	}
+
+	empty, err := s.RenderOIDC(nil)
+	if err != nil {
+		return err
+	}
+
+	return s.WriteOIDC(empty)
+}
+
+// WriteOIDC replaces oidc.yml, or removes it when contents is nil.
+func (s *Store) WriteOIDC(contents []byte) error {
+	if contents == nil {
+		return s.remove(oidcFile)
+	}
+
+	return s.write(oidcFile, contents)
+}
+
+func (c Client) normalized() Client {
+	c.GrantTypes = []string{"authorization_code"}
+	if slices.Contains(c.Scopes, "offline_access") {
+		c.GrantTypes = append(c.GrantTypes, "refresh_token")
+	}
+	c.ResponseTypes = []string{"code"}
+
+	c.PKCEMethod = ""
+	if c.RequirePKCE {
+		c.PKCEMethod = "S256"
+	}
+
+	if c.Public {
+		c.Secret = ""
+		c.TokenAuthMethod = "none"
+	}
+
+	return c
+}
+
+// oidcSecrets returns the provider's HMAC secret and signing key, creating
+// them the first time a client needs them.
+func (s *Store) oidcSecrets() (hmacSecret, signingKey string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	stored, err := s.read(hmacSecretFile)
+	if err != nil {
+		return "", "", fmt.Errorf("read OIDC HMAC secret: %w", err)
+	}
+	if stored == nil {
+		stored = []byte(RandomSecret(48))
+		if err := s.write(hmacSecretFile, stored); err != nil {
+			return "", "", err
+		}
+	}
+
+	key, err := s.read(signingKeyFile)
+	if err != nil {
+		return "", "", fmt.Errorf("read OIDC signing key: %w", err)
+	}
+	if key == nil {
+		if key, err = newSigningKey(); err != nil {
+			return "", "", err
+		}
+		if err := s.write(signingKeyFile, key); err != nil {
+			return "", "", err
+		}
+	}
+
+	return string(stored), string(key), nil
+}
+
+func newSigningKey() ([]byte, error) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		return nil, fmt.Errorf("generate OIDC signing key: %w", err)
+	}
+
+	encoded, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, fmt.Errorf("encode OIDC signing key: %w", err)
+	}
+
+	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encoded}), nil
+}

@@ -1,0 +1,49 @@
+# Authelia with authelia-admin as its sidecar. Put your reverse proxy in front
+# of both: Authelia at https://auth.<your domain>, and authelia-admin wherever
+# only you can reach it.
+services:
+    authelia:
+        image: authelia/authelia:4.39
+        container_name: authelia
+        restart: unless-stopped
+        environment:
+            # authelia-admin writes both files. Until its setup wizard has run,
+            # Authelia has no configuration and restarts in a loop, which is expected.
+            X_AUTHELIA_CONFIG: /config/configuration.yml,/config/oidc.yml
+        volumes:
+            - ./authelia:/config
+        expose:
+            - '9091'
+
+    authelia-admin:
+        build: .
+        container_name: authelia-admin
+        restart: unless-stopped
+        environment:
+            APP_URL: http://localhost:8000
+            AUTHELIA_CONTAINER: authelia
+            DOCKER_HOST: tcp://docker-proxy:2375
+            # Set this when a reverse proxy serves authelia-admin over HTTPS.
+            # TRUSTED_PROXIES: "*"
+        volumes:
+            - ./authelia:/authelia
+            - admin-data:/data
+        ports:
+            - '127.0.0.1:8000:8000'
+        depends_on:
+            - docker-proxy
+
+    # Lets authelia-admin restart containers, and nothing else, so it never
+    # holds the Docker socket itself.
+    docker-proxy:
+        image: tecnativa/docker-socket-proxy:latest
+        restart: unless-stopped
+        environment:
+            CONTAINERS: 1
+            ALLOW_RESTARTS: 1
+            POST: 0
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+    admin-data:
