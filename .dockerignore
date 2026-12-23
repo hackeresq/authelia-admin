@@ -9,3 +9,8 @@ public/hot
 bootstrap/ssr
 storage
 tests
+LICENSE
+NOTICE
+.github
+README.md
+*.md

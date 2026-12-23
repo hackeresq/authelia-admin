@@ -1,0 +1,6 @@
+authelia-admin
+Copyright 2026 hackeresq
+
+This product is built on the Laravel for Go application starter
+(https://github.com/laravel/go), Copyright (c) Laravel Holdings Inc.,
+which is licensed under the MIT License.

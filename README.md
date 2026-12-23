@@ -21,8 +21,12 @@ git clone https://github.com/hackeresq/authelia-admin.git
 ```
 
 ```bash
-cd authelia-admin && docker compose up -d --build
+cd authelia-admin && docker compose up -d
 ```
+
+That pulls `ghcr.io/hackeresq/authelia-admin:latest`, which a GitHub Action publishes for `linux/amd64` and
+`linux/arm64` on every push to `main` (version tags like `v1.2.3` also publish `1.2.3` and `1.2`). To build your own
+checkout instead, add `--build`.
 
 Then open <http://localhost:8000>. The wizard asks for a setup token, which authelia-admin prints in its logs when the
 page loads:
@@ -118,3 +122,8 @@ go test ./...
 ```bash
 npm run check && npm run types:check
 ```
+
+## License
+
+authelia-admin is licensed under the [Apache License 2.0](LICENSE), the same license as Authelia. It's built on the
+Laravel for Go starter, which is MIT licensed; see [NOTICE](NOTICE).

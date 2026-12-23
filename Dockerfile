@@ -1,4 +1,6 @@
-FROM node:22-alpine AS assets
+# Both build stages run on the builder's own platform, and Go cross-compiles
+# for the target, so a multi-platform build needs no emulation.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS assets
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -7,12 +9,13 @@ COPY resources ./resources
 COPY public ./public
 RUN npm run build
 
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/app .
 
 FROM alpine:3.22
 WORKDIR /app
