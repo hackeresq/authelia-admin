@@ -49,7 +49,8 @@ type SMTP struct {
 	Username string `yaml:"username" json:"username"`
 	Password string `yaml:"password" json:"-"`
 	Sender   string `yaml:"sender" json:"sender"`
-	Subject  string `yaml:"subject" json:"-"`
+	// DisableRequireTLS lets Authelia send email without encryption.
+	DisableRequireTLS bool `yaml:"disable_require_tls" json:"-"`
 }
 
 // ForeignClient is a client defined outside this application.

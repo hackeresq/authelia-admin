@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/http"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -16,6 +17,8 @@ import (
 	"app/handlers/clientsecrets"
 	"app/handlers/dashboard"
 	"app/handlers/deployments"
+	"app/handlers/emailsettings"
+	"app/handlers/emailtests"
 	"app/handlers/notifications"
 	"app/handlers/secondfactors"
 	"app/handlers/sessions"
@@ -23,10 +26,17 @@ import (
 	"app/handlers/users"
 )
 
+// restartTimeout is how long a route that restarts Authelia may take. It
+// waits for Authelia to become healthy, and after a failure restores the
+// previous configuration and waits once more.
+const restartTimeout = 5 * time.Minute
+
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(setup.Pending{}).Group(func(route *routing.Router) {
 		route.Get("/setup", setup.Create).Name("setup")
-		route.Post("/setup", setup.Store).Middleware(middleware.ThrottlePerMinute(10).WithBucket("setup"))
+		route.Post("/setup", setup.Store).
+			Middleware(middleware.ThrottlePerMinute(10).WithBucket("setup")).
+			Timeout(restartTimeout)
 	})
 
 	route.Middleware(setup.Required{}).Group(func(route *routing.Router) {
@@ -66,7 +76,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Post("/bans", bans.Store).Name("bans.store")
 			route.Delete("/bans/{kind}/{ban}", bans.Destroy).Where("kind", routing.In("user", "ip")).Name("bans.destroy")
 
-			route.Post("/deployments", deployments.Store).Name("deployments.store")
+			route.Get("/settings/email", emailsettings.Edit).Name("settings.email")
+			route.Put("/settings/email", emailsettings.Update).Timeout(restartTimeout).Name("settings.email.update")
+			route.Post("/settings/email/test", emailtests.Store).
+				Middleware(middleware.ThrottlePerMinute(6).WithBucket("email-test")).
+				Name("settings.email.test")
+
+			route.Post("/deployments", deployments.Store).Timeout(restartTimeout).Name("deployments.store")
 		})
 	})
 

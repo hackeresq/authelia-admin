@@ -51,19 +51,44 @@ func Deploy(ctx context.Context) error {
 		return err
 	}
 
-	err = svc.Restarter.Restart(ctx)
+	return restartOrRestore(ctx, func() error { return svc.Authelia.WriteOIDC(previous) })
+}
+
+// restartOrRestore restarts Authelia with files that were just written. If
+// Authelia doesn't come back healthy, it calls restore to put the previous
+// files back and restarts Authelia once more.
+func restartOrRestore(ctx context.Context, restore func() error) error {
+	restarter := services.From(ctx).Restarter
+
+	err := restarter.Restart(ctx)
 	if err == nil || errors.Is(err, authelia.ErrManualRestart) {
 		return err
 	}
 
-	if restoreErr := svc.Authelia.WriteOIDC(previous); restoreErr != nil {
+	if restoreErr := restore(); restoreErr != nil {
 		return fmt.Errorf("%w; restoring the previous configuration failed too: %w", err, restoreErr)
 	}
-	if restartErr := svc.Restarter.Restart(ctx); restartErr != nil {
+
+	// The restart that brings Authelia back must finish even if the request
+	// that started it has timed out or was cancelled...
+	if restartErr := restarter.Restart(context.WithoutCancel(ctx)); restartErr != nil {
 		return fmt.Errorf("%w; the previous configuration was restored, but %w", err, restartErr)
 	}
 
 	return fmt.Errorf("%w; the previous configuration was restored", err)
+}
+
+// SetMailer changes how Authelia sends its email and restarts it, restoring
+// the previous configuration if Authelia doesn't accept the new one.
+func SetMailer(ctx context.Context, mailer *authelia.Mailer) error {
+	store := services.From(ctx).Authelia
+
+	previous, err := store.SetMailer(mailer)
+	if err != nil {
+		return err
+	}
+
+	return restartOrRestore(ctx, func() error { return store.RestoreConfig(previous) })
 }
 
 func desiredOIDC(ctx context.Context) ([]byte, error) {

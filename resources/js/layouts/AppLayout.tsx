@@ -10,6 +10,7 @@ const navigation = [
     { label: 'Clients', href: '/clients', match: (url: string) => url.startsWith('/clients') },
     { label: 'Activity', href: '/activity', match: (url: string) => url.startsWith('/activity') },
     { label: 'Notifications', href: '/notifications', match: (url: string) => url.startsWith('/notifications') },
+    { label: 'Settings', href: '/settings/email', match: (url: string) => url.startsWith('/settings') },
 ];
 
 const flashTones = {
