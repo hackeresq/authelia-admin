@@ -10,6 +10,8 @@ const scopeHints: Record<string, string> = {
     email: 'Email address.',
     groups: 'Group membership.',
     offline_access: 'Refresh tokens, to stay signed in.',
+    address: 'Postal address.',
+    phone: 'Phone number.',
 };
 
 export default function ClientForm({ client, scopes }: { client?: Client; scopes: string[] }) {
@@ -152,6 +154,7 @@ export default function ClientForm({ client, scopes }: { client?: Client; scopes
                         >
                             <option value="client_secret_basic">HTTP Basic (client_secret_basic)</option>
                             <option value="client_secret_post">Form field (client_secret_post)</option>
+                            <option value="">Any method Authelia accepts</option>
                         </Select>
                     </Field>
                 )}

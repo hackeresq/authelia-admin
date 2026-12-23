@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/clientimports"
 	"app/handlers/clients"
 	"app/handlers/clientsecrets"
 	"app/handlers/dashboard"
@@ -52,6 +53,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 				Destroy: clients.Destroy,
 			})
 			route.Post("/clients/{client}/secret", clientsecrets.Store).Name("clients.secret.store")
+			route.Post("/client-imports", clientimports.Store).Name("client-imports.store")
 
 			route.Post("/deployments", deployments.Store).Name("deployments.store")
 		})

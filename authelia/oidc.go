@@ -31,14 +31,14 @@ type Client struct {
 	Scopes          []string `yaml:"scopes"`
 	GrantTypes      []string `yaml:"grant_types"`
 	ResponseTypes   []string `yaml:"response_types"`
-	TokenAuthMethod string   `yaml:"token_endpoint_auth_method"`
+	TokenAuthMethod string   `yaml:"token_endpoint_auth_method,omitempty"`
 }
 
 type oidcDocument struct {
 	IdentityProviders struct {
 		OIDC struct {
-			HMACSecret string    `yaml:"hmac_secret"`
-			JWKS       []oidcKey `yaml:"jwks"`
+			HMACSecret string    `yaml:"hmac_secret,omitempty"`
+			JWKS       []oidcKey `yaml:"jwks,omitempty"`
 			Clients    []Client  `yaml:"clients"`
 		} `yaml:"oidc"`
 	} `yaml:"identity_providers"`
@@ -61,11 +61,6 @@ func (s *Store) RenderOIDC(clients []Client) ([]byte, error) {
 		return []byte(oidcHeader + "{}\n"), nil
 	}
 
-	hmacSecret, signingKey, err := s.oidcSecrets()
-	if err != nil {
-		return nil, err
-	}
-
 	clients = slices.Clone(clients)
 	slices.SortFunc(clients, func(a, b Client) int { return strings.Compare(a.ID, b.ID) })
 	for i := range clients {
@@ -73,9 +68,17 @@ func (s *Store) RenderOIDC(clients []Client) ([]byte, error) {
 	}
 
 	var document oidcDocument
-	document.IdentityProviders.OIDC.HMACSecret = hmacSecret
-	document.IdentityProviders.OIDC.JWKS = []oidcKey{{ID: "main", Algorithm: "RS256", Use: "sig", Key: signingKey}}
 	document.IdentityProviders.OIDC.Clients = clients
+
+	if !s.ExternalProviderInUse() {
+		hmacSecret, signingKey, err := s.oidcSecrets()
+		if err != nil {
+			return nil, err
+		}
+
+		document.IdentityProviders.OIDC.HMACSecret = hmacSecret
+		document.IdentityProviders.OIDC.JWKS = []oidcKey{{ID: "main", Algorithm: "RS256", Use: "sig", Key: signingKey}}
+	}
 
 	rendered := bytes.NewBufferString(oidcHeader)
 	encoder := yaml.NewEncoder(rendered)
@@ -85,6 +88,14 @@ func (s *Store) RenderOIDC(clients []Client) ([]byte, error) {
 	}
 
 	return rendered.Bytes(), nil
+}
+
+// ExternalProviderInUse reports whether Authelia's own configuration holds the
+// OpenID Connect secrets and signing keys. Writing them to oidc.yml as well
+// would replace keys that clients already trust, and Authelia refuses to
+// start when a secret arrives both from a file and from its environment.
+func (s *Store) ExternalProviderInUse() bool {
+	return s.ExternalProvider || s.Inspect().OwnProvider
 }
 
 // LiveOIDC returns the oidc.yml Authelia loads now, or nil without one.

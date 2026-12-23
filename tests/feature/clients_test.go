@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"context"
 	"net/url"
 	"testing"
 
@@ -21,6 +22,10 @@ func clientForm() url.Values {
 		"redirect_uris[]":   {"https://grafana.example.com/login/generic_oauth"},
 		"scopes[]":          {"openid", "profile", "email"},
 	}
+}
+
+func modelQueryClient(ctx context.Context, id string) (models.Client, error) {
+	return model.Query[models.Client]().WhereEq("client_id", id).First(ctx)
 }
 
 func createClient(t *testing.T, client *laraveltest.Client, form url.Values) models.Client {

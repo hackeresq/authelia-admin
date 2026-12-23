@@ -13,11 +13,13 @@ const (
 	PolicyOneFactor = "one_factor"
 	PolicyTwoFactor = "two_factor"
 
+	// TokenAuthAny lets a client authenticate with any method Authelia accepts.
+	TokenAuthAny   = ""
 	TokenAuthBasic = "client_secret_basic"
 	TokenAuthPost  = "client_secret_post"
 )
 
-var ClientScopes = []string{"openid", "profile", "email", "groups", "offline_access"}
+var ClientScopes = []string{"openid", "profile", "email", "groups", "offline_access", "address", "phone"}
 
 // Client is an OpenID Connect client that Authelia serves once deployed.
 type Client struct {

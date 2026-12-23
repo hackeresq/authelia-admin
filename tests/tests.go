@@ -32,6 +32,8 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"AUTHELIA_CONFIG_DIR":          t.TempDir(),
 			"AUTHELIA_INTERNAL_CONFIG_DIR": "/config",
 			"ADMIN_GROUP":                  "admins",
+			"AUTHELIA_USERS_FILE":          "",
+			"OIDC_EXTERNAL_PROVIDER":       "false",
 			"DOCKER_HOST":                  "",
 			"SETUP_TOKEN":                  SetupToken,
 		}),

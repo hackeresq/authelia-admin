@@ -40,14 +40,19 @@ type usersDocument struct {
 
 // Users returns every user in the users file, ordered by username.
 func (s *Store) Users() ([]User, error) {
-	contents, err := s.read(usersFile)
+	file, err := s.usersPath()
+	if err != nil {
+		return nil, err
+	}
+
+	contents, err := s.read(file)
 	if err != nil {
 		return nil, fmt.Errorf("read users: %w", err)
 	}
 
 	var document usersDocument
 	if err := yaml.Unmarshal(contents, &document); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", usersFile, err)
+		return nil, fmt.Errorf("parse %s: %w", file, err)
 	}
 
 	users := make([]User, 0, len(document.Users))
@@ -168,14 +173,19 @@ func (s *Store) editUsers(edit func(users *yaml.Node) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	contents, err := s.read(usersFile)
+	file, err := s.usersPath()
+	if err != nil {
+		return err
+	}
+
+	contents, err := s.read(file)
 	if err != nil {
 		return fmt.Errorf("read users: %w", err)
 	}
 
 	var document yaml.Node
 	if err := yaml.Unmarshal(contents, &document); err != nil {
-		return fmt.Errorf("parse %s: %w", usersFile, err)
+		return fmt.Errorf("parse %s: %w", file, err)
 	}
 
 	if document.Kind == 0 {
@@ -199,10 +209,10 @@ func (s *Store) editUsers(edit func(users *yaml.Node) error) error {
 
 	updated, err := yaml.Marshal(&document)
 	if err != nil {
-		return fmt.Errorf("encode %s: %w", usersFile, err)
+		return fmt.Errorf("encode %s: %w", file, err)
 	}
 
-	return s.write(usersFile, updated)
+	return s.write(file, updated)
 }
 
 func writeUser(entry *yaml.Node, user User) {

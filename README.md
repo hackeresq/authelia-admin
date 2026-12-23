@@ -45,16 +45,33 @@ describe.
 
 ### Adding it to an existing Authelia
 
-authelia-admin works with an Authelia you already run, as long as Authelia uses the file backend for its users:
+authelia-admin works with an Authelia you already run, as long as Authelia keeps its users in a file (not LDAP).
 
-1. Mount Authelia's configuration directory into authelia-admin at `/authelia`.
-2. Turn on `authentication_backend.file.watch`, so Authelia picks up user changes without a restart.
-3. Load `oidc.yml` next to your configuration by setting `X_AUTHELIA_CONFIG=/config/configuration.yml,/config/oidc.yml`
-   on Authelia. If your configuration already defines OpenID Connect clients, recreate them in authelia-admin and remove
-   `identity_providers.oidc` from `configuration.yml`.
+1. Mount Authelia's configuration directory into authelia-admin at `/authelia`, and start authelia-admin. Mount the
+   directory, not single files: authelia-admin replaces files atomically, which a single-file mount doesn't allow. If
+   Authelia sees that directory somewhere other than `/config`, set `AUTHELIA_INTERNAL_CONFIG_DIR`.
+2. authelia-admin writes an empty `oidc.yml` when it starts. Once it exists, tell Authelia to load it after your own
+   configuration, and recreate Authelia's container:
+   `X_AUTHELIA_CONFIG=/config/configuration.yml,/config/oidc.yml`
+3. Sign in. If a user in the `admins` group exists, there's no wizard: sign in as that user. Otherwise the wizard only
+   asks for the first administrator, and leaves your `configuration.yml` alone.
 
-The wizard then only asks for the first administrator. If a user in the `admins` group already exists, there's no
-wizard at all: sign in as that user.
+The dashboard then lists anything in your setup that needs attention:
+
+- **Clients in `configuration.yml`.** Authelia takes its clients from the last file that lists any, so the first client
+  you deploy from authelia-admin would replace all of yours. Press **Import clients** first: they keep their IDs and
+  secrets, and the notice names any settings authelia-admin can't manage (such as `consent_mode`), which an import
+  drops. After the next deploy you may delete the `clients` list from `configuration.yml`.
+- **Your OpenID Connect secrets stay yours.** When `configuration.yml` has an `identity_providers.oidc` section,
+  `oidc.yml` only holds clients, and your HMAC secret and signing keys keep coming from your own configuration. If your
+  configuration is templated or sets everything through environment variables, set `OIDC_EXTERNAL_PROVIDER=true` to
+  get the same behavior.
+- **`authentication_backend.file.watch` is off.** User changes then only apply when Authelia restarts.
+- **Authelia doesn't load `oidc.yml`**, or loads it before `configuration.yml`. This check needs `DOCKER_HOST`.
+
+authelia-admin finds the users file where `authentication_backend.file.path` puts it, as long as that's inside the
+shared directory. Existing password hashes in any format Authelia accepts keep working, and comments and extra fields
+in the users file are kept, though the file's indentation is normalized on the first change.
 
 ## How it works
 
@@ -90,6 +107,8 @@ PBKDF2-SHA512 hash is stored.
 | `DOCKER_HOST` | | The Docker endpoint used to restart Authelia, such as `tcp://docker-proxy:2375`. |
 | `AUTHELIA_CONTAINER` | `authelia` | The name of Authelia's container. |
 | `AUTHELIA_RESTART_TIMEOUT` | `60` | How many seconds Authelia may take to become healthy after a restart. |
+| `AUTHELIA_USERS_FILE` | from `configuration.yml` | The users file as authelia-admin sees it, when it can't be read from the configuration. |
+| `OIDC_EXTERNAL_PROVIDER` | `false` | Keep the OpenID Connect secrets and keys out of `oidc.yml`, for an Authelia that configures them itself. |
 | `SETUP_TOKEN` | generated, printed in the logs | A setup token of your own. |
 | `TRUSTED_PROXIES` | | The reverse proxy in front of authelia-admin, as addresses or networks, or `*`. |
 

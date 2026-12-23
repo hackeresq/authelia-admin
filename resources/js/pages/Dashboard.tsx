@@ -1,19 +1,22 @@
 import { Link } from '@inertiajs/react';
+import Notices from '../components/Notices';
 import { Badge, Card, PageHeader } from '../components/ui';
 import AppLayout from '../layouts/AppLayout';
-import type { AuditEntry } from '../types';
+import type { AuditEntry, Notice } from '../types';
 
 interface Props {
     userCount: number;
     clientCount: number;
     healthy: boolean;
     activity: AuditEntry[];
+    notices: Notice[];
 }
 
-export default function Dashboard({ userCount, clientCount, healthy, activity }: Props) {
+export default function Dashboard({ userCount, clientCount, healthy, activity, notices }: Props) {
     return (
         <AppLayout title="Dashboard">
             <PageHeader title="Dashboard" />
+            <Notices notices={notices} />
 
             <div className="grid gap-4 sm:grid-cols-3">
                 <Card className="p-5">

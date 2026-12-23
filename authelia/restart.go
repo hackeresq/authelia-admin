@@ -2,11 +2,13 @@ package authelia
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -132,4 +134,62 @@ func (h HealthEndpoint) Healthy(ctx context.Context) bool {
 	defer response.Body.Close()
 
 	return response.StatusCode == http.StatusOK
+}
+
+// ConfigFiles returns the configuration files Authelia's container is told
+// to load, in order, as that container sees them.
+func (d Docker) ConfigFiles(ctx context.Context) ([]string, error) {
+	client, base, err := d.client()
+	if err != nil {
+		return nil, err
+	}
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/containers/"+url.PathEscape(d.Container)+"/json", nil)
+	if err != nil {
+		return nil, fmt.Errorf("inspect Authelia: %w", err)
+	}
+
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("inspect Authelia: %w", err)
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("inspect Authelia: Docker answered %s for container %q", response.Status, d.Container)
+	}
+
+	var container struct {
+		Args   []string
+		Config struct {
+			Env []string
+			Cmd []string
+		}
+	}
+	if err := json.NewDecoder(response.Body).Decode(&container); err != nil {
+		return nil, fmt.Errorf("inspect Authelia: %w", err)
+	}
+
+	arguments := append(slices.Clone(container.Config.Cmd), container.Args...)
+	for i, argument := range arguments {
+		if value, ok := strings.CutPrefix(argument, "--config="); ok {
+			return strings.Split(value, ","), nil
+		}
+		if (argument == "--config" || argument == "-c") && i+1 < len(arguments) {
+			return strings.Split(arguments[i+1], ","), nil
+		}
+	}
+
+	for _, variable := range container.Config.Env {
+		if value, ok := strings.CutPrefix(variable, "X_AUTHELIA_CONFIG="); ok {
+			return strings.Split(value, ","), nil
+		}
+	}
+
+	return []string{"/config/configuration.yml"}, nil
+}
+
+// ConfigLister reports which configuration files Authelia loads.
+type ConfigLister interface {
+	ConfigFiles(ctx context.Context) ([]string, error)
 }

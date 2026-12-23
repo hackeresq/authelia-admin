@@ -4,6 +4,7 @@ package setup
 import (
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -22,6 +23,10 @@ import (
 type Required struct{}
 
 func (Required) Handle(r *web.Request, next web.Next) *web.Response {
+	if reason := services.From(r).Authelia.Incompatibility(); reason != "" {
+		return incompatible(reason)
+	}
+
 	needed, err := services.From(r).Authelia.SetupNeeded()
 	if err != nil {
 		return web.Fail(err)
@@ -37,6 +42,10 @@ func (Required) Handle(r *web.Request, next web.Next) *web.Response {
 type Pending struct{}
 
 func (Pending) Handle(r *web.Request, next web.Next) *web.Response {
+	if reason := services.From(r).Authelia.Incompatibility(); reason != "" {
+		return incompatible(reason)
+	}
+
 	needed, err := services.From(r).Authelia.SetupNeeded()
 	if err != nil {
 		return web.Fail(err)
@@ -46,6 +55,12 @@ func (Pending) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	return next(r)
+}
+
+// incompatible explains why this Authelia installation can't be managed,
+// instead of failing on every page that reads its users.
+func incompatible(reason string) *web.Response {
+	return inertia.Render("Incompatible", inertia.Props{"reason": reason}).WithStatus(http.StatusServiceUnavailable)
 }
 
 type Install struct {

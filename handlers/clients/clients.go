@@ -50,7 +50,7 @@ func (f *ClientSettings) fields() []validation.FieldRules {
 	return []validation.FieldRules{
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
 		rule.Field(&f.Policy, rule.Required, rule.In(models.PolicyOneFactor, models.PolicyTwoFactor)),
-		rule.Field(&f.TokenAuthMethod, rule.Required, rule.In(models.TokenAuthBasic, models.TokenAuthPost)),
+		rule.Field(&f.TokenAuthMethod, rule.In(models.TokenAuthBasic, models.TokenAuthPost)),
 		rule.Field(&f.RedirectURIs,
 			rule.Required,
 			rule.Max(20),
@@ -91,7 +91,15 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Clients/Index", inertia.Props{"clients": clients})
+	notices, err := actions.Checkup(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Clients/Index", inertia.Props{
+		"clients": clients,
+		"notices": notices,
+	})
 }
 
 func Create(r *web.Request) *web.Response {

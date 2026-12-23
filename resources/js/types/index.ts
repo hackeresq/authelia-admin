@@ -26,7 +26,7 @@ export interface Client {
     public: boolean;
     policy: 'one_factor' | 'two_factor';
     require_pkce: boolean;
-    token_auth_method: 'client_secret_basic' | 'client_secret_post';
+    token_auth_method: '' | 'client_secret_basic' | 'client_secret_post';
     redirect_uris: string[];
     scopes: string[];
     created_at: string;
@@ -39,4 +39,10 @@ export interface AuditEntry {
     action: string;
     subject: string;
     created_at: string;
+}
+
+export interface Notice {
+    title: string;
+    detail: string;
+    import: boolean;
 }

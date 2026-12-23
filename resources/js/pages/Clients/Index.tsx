@@ -1,9 +1,10 @@
 import { Link } from '@inertiajs/react';
+import Notices from '../../components/Notices';
 import { Badge, ButtonLink, Card, PageHeader } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import type { Client } from '../../types';
+import type { Client, Notice } from '../../types';
 
-export default function Index({ clients }: { clients: Client[] }) {
+export default function Index({ clients, notices }: { clients: Client[]; notices: Notice[] }) {
     return (
         <AppLayout title="Clients">
             <PageHeader
@@ -11,6 +12,7 @@ export default function Index({ clients }: { clients: Client[] }) {
                 description="Applications that sign users in through Authelia with OpenID Connect. Changes go live when you deploy them."
                 action={<ButtonLink href="/clients/create">New client</ButtonLink>}
             />
+            <Notices notices={notices} />
 
             <Card className="overflow-x-auto">
                 {clients.length === 0 ? (

@@ -26,6 +26,12 @@ type Store struct {
 	InternalDir string
 	// AdminGroup is the group whose members may sign in to this application.
 	AdminGroup string
+	// UsersFile overrides where this application finds the users file, for
+	// a configuration that doesn't name it in plain YAML.
+	UsersFile string
+	// ExternalProvider leaves the OpenID Connect secrets and signing keys to
+	// Authelia's own configuration, so oidc.yml only holds clients.
+	ExternalProvider bool
 
 	mu sync.Mutex
 }
@@ -61,12 +67,42 @@ func (s *Store) SetupNeeded() (bool, error) {
 	return true, nil
 }
 
+// Incompatibility explains why this application can't manage the users of
+// this Authelia installation, or returns "" when it can.
+func (s *Store) Incompatibility() string {
+	inspection := s.Inspect()
+	if inspection.LDAP {
+		return "Authelia keeps its users in an LDAP server. This application manages the users file, so it only works with the file backend (authentication_backend.file)."
+	}
+
+	if _, err := s.usersPath(); err != nil {
+		return "Authelia's users file is at " + inspection.UsersPath + ", which is outside " + s.InternalDir +
+			", the directory shared with this application. Move the users file into that directory, or mount it here and set AUTHELIA_USERS_FILE."
+	}
+
+	return ""
+}
+
+// OIDCPath is oidc.yml as Authelia's container sees it.
+func (s *Store) OIDCPath() string {
+	return s.internalPath(oidcFile)
+}
+
+// ConfigPath is configuration.yml as Authelia's container sees it.
+func (s *Store) ConfigPath() string {
+	return s.internalPath(configFile)
+}
+
 func (s *Store) IsAdmin(user User) bool {
 	return !user.Disabled && user.InGroup(s.AdminGroup)
 }
 
-func (s *Store) path(name ...string) string {
-	return filepath.Join(append([]string{s.Dir}, name...)...)
+func (s *Store) path(name string) string {
+	if filepath.IsAbs(name) {
+		return name
+	}
+
+	return filepath.Join(s.Dir, name)
 }
 
 func (s *Store) internalPath(name string) string {
