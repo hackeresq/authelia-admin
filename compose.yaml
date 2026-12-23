@@ -1,6 +1,9 @@
-# Authelia with authelia-admin as its sidecar. Put your reverse proxy in front
-# of both: Authelia at https://auth.<your domain>, and authelia-admin wherever
-# only you can reach it.
+# Authelia with authelia-admin as its sidecar.
+#
+# DO NOT EXPOSE authelia-admin TO THE INTERNET. Whoever can sign in to it
+# controls every account Authelia protects. Put your reverse proxy in front of
+# Authelia only (https://auth.<your domain>), and reach authelia-admin over
+# your LAN, a VPN, or an SSH tunnel.
 services:
     authelia:
         image: authelia/authelia:4.39
@@ -23,12 +26,17 @@ services:
             APP_URL: http://localhost:8000
             AUTHELIA_CONTAINER: authelia
             DOCKER_HOST: tcp://docker-proxy:2375
-            # Set this when a reverse proxy serves authelia-admin over HTTPS.
-            # TRUSTED_PROXIES: "*"
+            # authelia-admin refuses requests from public addresses. To let a
+            # public network in, such as an office, list it here.
+            # ALLOWED_NETWORKS: 203.0.113.0/24
         volumes:
             - ./authelia:/authelia
             - admin-data:/data
         ports:
+            # Only this machine can reach it. Use a VPN, an SSH tunnel, or a LAN
+            # address such as '192.168.1.10:8000:8000' to reach it from elsewhere.
+            # Never '8000:8000': Docker publishes that on every interface and
+            # bypasses most host firewalls.
             - '127.0.0.1:8000:8000'
         depends_on:
             - docker-proxy

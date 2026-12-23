@@ -7,6 +7,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - `bootstrap/app.go` — Application options (`bootstrap.Options()`), routes, middleware, database drivers, migrations, seeders, commands, schedule, listeners, jobs, and services.
 - `routes/` — Route definitions (`web.go`).
 - `authelia/` — Reads and writes the files Authelia loads (users file, `configuration.yml`, `oidc.yml`), reads its SQLite database, and restarts its container or runs its command line there through the Docker API.
+- `exposure/` — The middleware that refuses requests from public addresses.
 - `actions/` — Domain operations shared by handlers (deploying clients, the audit log).
 - `handlers/` — Request handler packages organized by resource.
 - `models/` — Database models, and `Admin` with `CurrentAdmin`, whose users come from Authelia's users file rather than a table.

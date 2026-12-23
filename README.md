@@ -10,13 +10,19 @@ authelia-admin manages it through the files Authelia loads, on a volume both con
 - **Second factors**: see a user's one-time password and passkeys, and remove them after a lost device.
 - **Activity**: recent sign-ins, and banning or unbanning users and IP addresses.
 - **Notifications**: read the emails Authelia writes to a file while it has no mail server.
+- **Access control**: edit the rules that decide what Authelia asks of a visitor to each site, checked by Authelia
+  before they're saved, and try a request against them.
 - **Settings**: point Authelia at a mail server, with a test email first, and sign in here through Authelia itself.
 
 It's built with [Laravel for Go](https://laravel.com/go), Inertia, React, and Tailwind.
 
+> [!CAUTION]
+> **Don't expose authelia-admin to the internet.** Whoever can sign in to it controls every account Authelia protects:
+> they can create users, reset passwords and second factors, and change who may reach what. Keep it on your LAN or
+> behind a VPN. See [Keeping it off the internet](#keeping-it-off-the-internet).
+
 > [!WARNING]
-> This is a hobby project built to tinker with Laravel for Go, which is itself in beta. Whoever can sign in to it
-> controls every account Authelia protects, so don't expose it to the internet.
+> This is a hobby project built to tinker with Laravel for Go, which is itself in beta.
 
 ## Quick start
 
@@ -77,6 +83,30 @@ authelia-admin finds the users file where `authentication_backend.file.path` put
 shared directory. Existing password hashes in any format Authelia accepts keep working, and comments and extra fields
 in the users file are kept, though the file's indentation is normalized on the first change.
 
+## Keeping it off the internet
+
+authelia-admin is an admin tool for the thing that guards everything else, so treat its login page like a root shell.
+
+- **The compose file only publishes it on `127.0.0.1`.** Reach it from another machine through a VPN or an SSH tunnel
+  (`ssh -L 8000:127.0.0.1:8000 your-server`), or publish it on a LAN address. Don't change the mapping to `8000:8000`:
+  Docker publishes on every interface and bypasses most host firewalls.
+- **Don't add it to an internet-facing reverse proxy**, and don't port-forward to it. If you want it on a hostname,
+  use a proxy entry point that only listens on your LAN or VPN.
+- **It refuses requests from public addresses.** As a safety net for mistakes, authelia-admin answers `403` unless
+  a request comes from a private network: loopback, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, the
+  `100.64.0.0/10` range VPNs such as Tailscale use, and their IPv6 counterparts. It checks the connecting address and
+  every address a reverse proxy says it forwarded for.
+
+That last check can't see everything, so don't rely on it alone:
+
+- A reverse proxy that doesn't pass the visitor's address on (`X-Forwarded-For`) makes every visitor look local.
+- So does rootless Docker, and Docker's userland proxy, which replace the visitor's address with a local one.
+- A tunnel such as Cloudflare Tunnel is covered only as far as it sends the visitor's address in a header.
+
+To let a public network in, such as an office, list it in `ALLOWED_NETWORKS`. To expose authelia-admin on purpose,
+behind protection of your own, set `ALLOW_PUBLIC_ACCESS=true`. If you do, at least turn on
+[signing in through Authelia](#signing-in) and turn the password form off.
+
 ## How it works
 
 | What | Where it lives | When changes apply |
@@ -85,6 +115,7 @@ in the users file are kept, though the file's indentation is normalized on the f
 | Clients | authelia-admin's own SQLite database, rendered to `oidc.yml`. Don't edit `oidc.yml` by hand. | When you press **Deploy changes**, which restarts Authelia. |
 | OIDC secrets | The HMAC secret and signing key, in `.authelia-admin/` inside Authelia's directory. | Generated when the first client is deployed. |
 | Email settings | The `notifier` section of `configuration.yml`, edited in place. | On save, which restarts Authelia. |
+| Access control | The `access_control` section of `configuration.yml`, edited in place. | On save, which restarts Authelia. |
 | Second factors and bans | Authelia's own database. authelia-admin reads it, and changes it through Authelia's command line. | Right away. |
 
 **Deploying.** Authelia only reads its clients when it starts, so a deploy writes `oidc.yml` and restarts Authelia's
@@ -98,6 +129,11 @@ PBKDF2-SHA512 hash is stored.
 **Limiting a client to groups.** A client's allowed groups become an authorization policy in `oidc.yml` that denies
 everyone else. Token lifespans you set on a client become a custom lifespan there. Policies and lifespans your own
 `configuration.yml` defines can be chosen by name.
+
+**Access control rules.** Where Authelia's command line is in reach, authelia-admin has Authelia check the new rules
+before it saves them, so a mistake is reported in Authelia's own words without a restart. Rules that use settings the
+form can't show, such as `domain_regex` or subjects that must all match, stay exactly as you wrote them and can still
+be moved or deleted. "Try a request" asks Authelia which saved rule a request would match.
 
 ### Signing in
 
@@ -141,12 +177,14 @@ data in PostgreSQL or MySQL shows none of them, but removing second factors and 
 | `AUTHELIA_USERS_FILE` | from `configuration.yml` | The users file as authelia-admin sees it, when it can't be read from the configuration. |
 | `OIDC_EXTERNAL_PROVIDER` | `false` | Keep the OpenID Connect secrets and keys out of `oidc.yml`, for an Authelia that configures them itself. |
 | `SETUP_TOKEN` | generated, printed in the logs | A setup token of your own. |
-| `TRUSTED_PROXIES` | | The reverse proxy in front of authelia-admin, as addresses or networks, or `*`. |
+| `TRUSTED_PROXIES` | private networks | The reverse proxies whose forwarded headers to believe, as addresses or networks. |
+| `ALLOWED_NETWORKS` | | Public networks or addresses that may reach authelia-admin, besides private ones. |
+| `ALLOW_PUBLIC_ACCESS` | `false` | Answer requests from any address. Only for an installation you expose on purpose. |
 
 ## Not there yet
 
 - LDAP users. Only the file backend is supported.
-- Editing access control rules, or the other sections of `configuration.yml`, after setup.
+- Editing the other sections of `configuration.yml` after setup, such as session and regulation settings.
 - Sign-ins, bans, and registered second factors for an Authelia that uses PostgreSQL or MySQL.
 
 ## Development

@@ -81,7 +81,7 @@ func TestTheUsersFileIsFoundWhereTheConfigurationPutsIt(t *testing.T) {
 	}
 
 	client.Get("/users").AssertOK().AssertPropCount("users", 1)
-	client.NewBrowser().Post("/login", credentials(tests.AdminUsername, tests.AdminPassword)).AssertRedirect("/")
+	client.NewBrowser().WithIP(tests.LANAddress).Post("/login", credentials(tests.AdminUsername, tests.AdminPassword)).AssertRedirect("/")
 }
 
 func TestAnLDAPInstallationIsReportedAsIncompatible(t *testing.T) {

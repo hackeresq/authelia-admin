@@ -95,7 +95,7 @@ func TestTurningOnSingleSignOnRegistersThisApplicationAsAClient(t *testing.T) {
 		}
 	}
 
-	client.NewBrowser().Get("/login").AssertProp("throughAuthelia", true).AssertProp("passwordAllowed", true)
+	client.NewBrowser().WithIP(tests.LANAddress).Get("/login").AssertProp("throughAuthelia", true).AssertProp("passwordAllowed", true)
 
 	client.Put("/settings/sign-in", url.Values{"enabled": {"false"}}).AssertProp("enabled", false)
 	if strings.Contains(liveOIDC(t, client.Context()), "client_id: authelia-admin") {
@@ -108,7 +108,7 @@ func TestAdministratorsCanSignInThroughAuthelia(t *testing.T) {
 	enableSingleSignOn(t, client)
 	fakeAuthelia(t, client, tests.AdminUsername)
 
-	browser := client.NewBrowser()
+	browser := client.NewBrowser().WithIP(tests.LANAddress)
 	state := signInThroughAuthelia(t, browser)
 
 	browser.WithoutRedirects().Get("/auth/authelia/callback?code=the-code&state=" + state).AssertRedirect("/")
@@ -122,7 +122,7 @@ func TestASignInThatDoesntMatchTheSessionIsRefused(t *testing.T) {
 	enableSingleSignOn(t, client)
 	fakeAuthelia(t, client, tests.AdminUsername)
 
-	browser := client.NewBrowser()
+	browser := client.NewBrowser().WithIP(tests.LANAddress)
 	signInThroughAuthelia(t, browser)
 	browser.Get("/auth/authelia/callback?code=the-code&state=forged").AssertRedirect("/login").AssertGuest()
 
@@ -136,7 +136,7 @@ func TestUsersWhoArentAdministratorsCantSignInThroughAuthelia(t *testing.T) {
 	enableSingleSignOn(t, client)
 	fakeAuthelia(t, client, "zoe")
 
-	browser := client.NewBrowser()
+	browser := client.NewBrowser().WithIP(tests.LANAddress)
 	state := signInThroughAuthelia(t, browser)
 
 	browser.Get("/auth/authelia/callback?code=the-code&state="+state).
@@ -152,13 +152,13 @@ func TestThePasswordFormOnlyGoesAwayAfterSigningInThroughAuthelia(t *testing.T) 
 
 	client.Put("/settings/sign-in", url.Values{"enabled": {"1"}, "required": {"1"}}).AssertInvalid("required")
 
-	browser := client.NewBrowser()
+	browser := client.NewBrowser().WithIP(tests.LANAddress)
 	state := signInThroughAuthelia(t, browser)
 	browser.WithoutRedirects().Get("/auth/authelia/callback?code=the-code&state=" + state)
 	browser.Put("/settings/sign-in", url.Values{"enabled": {"1"}, "required": {"1"}}).AssertRedirect("/settings/sign-in")
 
 	services.From(client.Context()).Health = health(true)
-	guest := client.NewBrowser()
+	guest := client.NewBrowser().WithIP(tests.LANAddress)
 	guest.Get("/login").AssertProp("passwordAllowed", false)
 	guest.Post("/login", credentials(tests.AdminUsername, tests.AdminPassword)).AssertInvalid("username").AssertGuest()
 

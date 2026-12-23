@@ -15,6 +15,7 @@ import (
 
 	"app/actions"
 	"app/database/migrations"
+	"app/exposure"
 	"app/models"
 	"app/resources"
 	"app/routes"
@@ -28,9 +29,18 @@ func Options() laravel.Options {
 			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			// A reverse proxy on the same machine or network is trusted without
+			// configuration. Its forwarded headers say whether a visitor came
+			// from the internet, which the exposure guard needs to know.
+			m.Proxies = exposure.PrivateNetworks()
 			if proxies := os.Getenv("TRUSTED_PROXIES"); proxies != "" {
 				m.Proxies = strings.Split(proxies, ",")
 			}
+
+			m.Global.Prepend(exposure.Guard{
+				Networks:    exposure.ParseNetworks(os.Getenv("ALLOWED_NETWORKS")),
+				AllowPublic: strings.EqualFold(os.Getenv("ALLOW_PUBLIC_ACCESS"), "true"),
+			})
 
 			m.Web.Append(auth.Session[models.Admin]{Username: "username"})
 

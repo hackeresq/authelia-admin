@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/accesscontrol"
 	"app/handlers/activity"
 	"app/handlers/bans"
 	"app/handlers/clientimports"
@@ -20,6 +21,7 @@ import (
 	"app/handlers/emailsettings"
 	"app/handlers/emailtests"
 	"app/handlers/notifications"
+	"app/handlers/policychecks"
 	"app/handlers/secondfactors"
 	"app/handlers/sessions"
 	"app/handlers/setup"
@@ -80,6 +82,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Get("/activity", activity.Index).Name("activity")
 			route.Post("/bans", bans.Store).Name("bans.store")
 			route.Delete("/bans/{kind}/{ban}", bans.Destroy).Where("kind", routing.In("user", "ip")).Name("bans.destroy")
+
+			route.Get("/access-control", accesscontrol.Edit).Name("access-control")
+			route.Put("/access-control", accesscontrol.Update).Timeout(restartTimeout).Name("access-control.update")
+			route.Post("/access-control/checks", policychecks.Store).Name("access-control.checks.store")
 
 			route.Get("/settings/sign-in", signinsettings.Edit).Name("settings.sign-in")
 			route.Put("/settings/sign-in", signinsettings.Update).Timeout(restartTimeout).Name("settings.sign-in.update")

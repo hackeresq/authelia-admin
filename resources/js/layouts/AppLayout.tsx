@@ -8,6 +8,7 @@ const navigation = [
     { label: 'Dashboard', href: '/', match: (url: string) => url === '/' },
     { label: 'Users', href: '/users', match: (url: string) => url.startsWith('/users') },
     { label: 'Clients', href: '/clients', match: (url: string) => url.startsWith('/clients') },
+    { label: 'Access', href: '/access-control', match: (url: string) => url.startsWith('/access-control') },
     { label: 'Activity', href: '/activity', match: (url: string) => url.startsWith('/activity') },
     { label: 'Notifications', href: '/notifications', match: (url: string) => url.startsWith('/notifications') },
     { label: 'Settings', href: '/settings/email', match: (url: string) => url.startsWith('/settings') },

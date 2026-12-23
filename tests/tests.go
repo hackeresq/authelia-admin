@@ -10,6 +10,10 @@ import (
 	"app/services"
 )
 
+// LANAddress is where test requests come from, since requests from public
+// addresses are refused.
+const LANAddress = "192.168.1.20"
+
 const (
 	AdminUsername = "admin"
 	AdminPassword = "correct horse battery staple"
@@ -41,7 +45,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 		laraveltest.RefreshDatabase,
 	}, with...)
 
-	return laraveltest.New(t, bootstrap.Options(), with...)
+	return laraveltest.New(t, bootstrap.Options(), with...).WithIP(LANAddress)
 }
 
 // NewInstalled builds a client for an application whose setup is complete,
