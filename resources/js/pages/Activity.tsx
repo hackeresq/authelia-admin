@@ -152,7 +152,11 @@ export default function Activity({ available, canBan, signIns = [], bans = [] }:
                                             <td className="px-5 py-2.5 whitespace-nowrap text-slate-600">
                                                 {new Date(signIn.time).toLocaleString()}
                                             </td>
-                                            <td className="px-5 py-2.5 font-mono text-slate-900">{signIn.username}</td>
+                                            <td className="px-5 py-2.5 font-mono text-slate-900">
+                                                {signIn.username || (
+                                                    <span className="font-sans text-slate-500">Unknown user</span>
+                                                )}
+                                            </td>
                                             <td className="px-5 py-2.5">
                                                 {signIn.banned ? (
                                                     <Badge tone="red">Banned</Badge>

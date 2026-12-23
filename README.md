@@ -17,6 +17,8 @@ own command line.
 
 It's built with [Laravel for Go](https://laravel.com/go), Inertia, React, and Tailwind.
 
+![The dashboard, with Authelia's health, user and client counts, and recent changes](docs/screenshots/dashboard.png)
+
 > [!CAUTION]
 > **Don't expose authelia-admin to the internet.** Whoever can sign in to it controls every account Authelia protects:
 > they can create users, reset passwords and second factors, and change who may reach what. Keep it on your LAN or
@@ -70,6 +72,8 @@ The wizard asks for a setup token, which authelia-admin prints in its logs when 
 ```bash
 docker logs authelia-admin 2>&1 | grep "setup token"
 ```
+
+![The setup wizard, asking for the setup token, domain, and first administrator](docs/screenshots/setup.png)
 
 It then asks for:
 
@@ -188,6 +192,8 @@ made them.
 Lists everyone in Authelia's users file. For each user you can set the display name, email, groups, and a new
 password, or disable them. Changes apply right away, without a restart.
 
+![The users list, with each user's email and groups](docs/screenshots/users.png)
+
 - Usernames are lowercase and can't be changed afterwards.
 - Members of the `admins` group may sign in to authelia-admin. Change the group's name with `ADMIN_GROUP`.
 - You can't disable or delete yourself, or remove yourself from the `admins` group, so there's always an administrator
@@ -199,9 +205,14 @@ security key with when it was registered and last used. **Remove** deletes them,
 losing a device. Removing needs [access to Authelia's container](#what-needs-access-to-authelias-container). Without
 it, the page shows the command to run instead.
 
+![A user's page, with their profile, groups, password, and registered second factors](docs/screenshots/user.png)
+
 ### Clients
 
 OpenID Connect clients: the applications that offer "sign in with Authelia". Each client has:
+
+![The clients list](docs/screenshots/clients.png)
+
 
 | Setting | What it's for |
 | --- | --- |
@@ -219,6 +230,8 @@ OpenID Connect clients: the applications that offer "sign in with Authelia". Eac
 A confidential client's **secret is shown once**, when the client is created or its secret is regenerated. Only its
 PBKDF2-SHA512 hash is stored, so copy it then.
 
+![A new client's page, showing its secret once above its settings](docs/screenshots/client.png)
+
 Changes to clients aren't live until you press **Deploy changes** in the banner that appears. See
 [Deploying](#deploying).
 
@@ -226,6 +239,8 @@ Changes to clients aren't live until you press **Deploy changes** in the banner 
 
 The rules that decide what Authelia asks of a visitor to each site it protects. Authelia uses the first rule that
 matches a request, from top to bottom, and the default policy when none does.
+
+![The access control editor, with three rules and the result of trying a request](docs/screenshots/access-control.png)
 
 - Each rule has domains (`*.example.com` covers every subdomain), a policy (two factors, one factor, bypass, or deny),
   and optionally the users or groups it applies to. Networks, paths, and methods are under "Narrow by network, path, or
@@ -244,6 +259,8 @@ The last 100 sign-in attempts at Authelia, with the user, result, step (password
 the bans in effect. You can ban a user or an IP address for an hour, a day, a week, or until lifted, and lift any ban,
 including the ones Authelia sets after too many failed sign-ins.
 
+![The activity page, with a banned address and recent sign-ins](docs/screenshots/activity.png)
+
 Reading needs Authelia's database to be [SQLite in the shared directory](#what-needs-access-to-authelias-container).
 Banning and lifting bans needs access to Authelia's container.
 
@@ -253,12 +270,16 @@ Authelia emails users a code or link when they register a second factor or reset
 server, it writes the latest email to a file instead. This page shows that file, so you can pass the code on. Each new
 email replaces the last one.
 
+![The notifications page, showing a password reset email Authelia wrote to its file](docs/screenshots/notifications.png)
+
 ### Settings
 
 **Email** switches Authelia between writing emails to a file and sending them through a mail server. Enter the server,
 port, encryption (STARTTLS, TLS, or none), optional username and password, and the sender. **Send a test email to
 yourself** tries the settings from authelia-admin before anything is saved. Saving restarts Authelia, which checks the
 mail server as it starts. If it can't connect, the previous settings come back.
+
+![The email settings, set to send through a mail server](docs/screenshots/settings-email.png)
 
 **Sign-in** chooses how administrators sign in to authelia-admin. See [Signing in](#signing-in).
 
@@ -309,6 +330,10 @@ so you can still repair a broken Authelia.
 
 If you ever lock yourself out, delete `.authelia-admin/sign_in.json` from Authelia's directory. That turns signing in
 through Authelia off, and the password form comes back.
+
+![The sign-in settings](docs/screenshots/settings-sign-in.png)
+
+![The login page, offering to sign in through Authelia or with a password](docs/screenshots/login.png)
 
 ### What needs access to Authelia's container
 

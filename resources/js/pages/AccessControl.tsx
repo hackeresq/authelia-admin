@@ -51,7 +51,8 @@ export default function AccessControl({ editable, access, groups = [], canCheck 
         );
     }
 
-    return <Editor access={access} groups={groups} canCheck={canCheck} />;
+    // A save changes the version, which starts the form over from what was saved.
+    return <Editor key={access.version} access={access} groups={groups} canCheck={canCheck} />;
 }
 
 function Editor({ access, groups, canCheck }: { access: Access; groups: string[]; canCheck: boolean }) {
