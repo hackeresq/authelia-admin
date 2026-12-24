@@ -9,3 +9,15 @@
         ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
 }
+
+/* Tailwind leaves buttons with the default cursor. Everything clickable gets a pointer here. */
+@layer base {
+    button:not(:disabled),
+    [role='button']:not(:disabled),
+    select:not(:disabled),
+    summary,
+    input[type='checkbox']:not(:disabled),
+    label:has(input[type='checkbox']:not(:disabled)) {
+        cursor: pointer;
+    }
+}
