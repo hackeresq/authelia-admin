@@ -45,12 +45,19 @@ It's built with [Laravel for Go](https://laravel.com/go), Inertia, React, and Ta
 
 You need Docker with Compose, and a domain whose subdomains you'll protect with Authelia.
 
+You don't need to clone this repository. Make a directory for the stack, download the compose file into it, and start
+it:
+
 ```bash
-git clone https://github.com/hackeresq/authelia-admin.git
+mkdir authelia && cd authelia
 ```
 
 ```bash
-cd authelia-admin && docker compose up -d
+curl -fsSLO https://raw.githubusercontent.com/hackeresq/authelia-admin/main/compose.yaml
+```
+
+```bash
+docker compose up -d
 ```
 
 That starts three containers:
@@ -61,8 +68,8 @@ That starts three containers:
 | `authelia-admin` | This application, published on `127.0.0.1:8000` only. |
 | `docker-proxy` | A [socket proxy](#what-needs-access-to-authelias-container) that lets authelia-admin restart Authelia and run its command line, and nothing else. |
 
-Compose pulls `ghcr.io/hackeresq/authelia-admin:latest`, the latest release, for `linux/amd64` and `linux/arm64`. To
-build your own checkout instead, add `--build`.
+Compose pulls the pre-built image, `ghcr.io/hackeresq/authelia-admin:latest`, for `linux/amd64` and `linux/arm64`.
+Nothing is built on your machine. To change which version you run, edit the `image:` line in `compose.yaml`:
 
 | Image tag | What it is |
 | --- | --- |
@@ -70,7 +77,11 @@ build your own checkout instead, add `--build`.
 | `1.2.3`, `1.2` | A specific release, or the newest patch of a minor version. Pin one of these to update on your own schedule. |
 | `edge` | The newest commit on `main`, once its tests pass. May break. |
 
-The footer of every page shows which version is running.
+The footer of every page shows which version is running. To update to a newer release:
+
+```bash
+docker compose pull && docker compose up -d
+```
 
 Then open <http://localhost:8000> on the machine that runs Docker. From another machine, use an SSH tunnel
 (`ssh -L 8000:127.0.0.1:8000 your-server`) or see [Keeping it off the internet](#keeping-it-off-the-internet).
@@ -492,6 +503,12 @@ npm run dev
 
 `.env.example` points `AUTHELIA_CONFIG_DIR` at `storage/authelia`, so you can try the wizard without Authelia running.
 The dashboard reports Authelia as not responding, and a deploy only writes `oidc.yml`.
+
+To run your checkout as the container image instead, with Authelia and the socket proxy beside it:
+
+```bash
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
+```
 
 ```bash
 go test ./...

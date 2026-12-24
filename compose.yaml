@@ -19,7 +19,9 @@ services:
             - '9091'
 
     authelia-admin:
-        build: .
+        # The latest release. Pin a version, such as :0.1, to update on your own
+        # schedule. To run your own checkout instead, see compose.build.yaml.
+        image: ghcr.io/hackeresq/authelia-admin:latest
         container_name: authelia-admin
         restart: unless-stopped
         environment:
