@@ -179,10 +179,11 @@ func formOptions(r *web.Request) (inertia.Props, error) {
 	}
 
 	return inertia.Props{
-		"scopes":    models.ClientScopes,
-		"policies":  append([]string{}, inspection.Policies...),
-		"lifespans": append([]string{}, inspection.Lifespans...),
-		"groups":    groups,
+		"iconLookup": services.From(r).IconLookup,
+		"scopes":     models.ClientScopes,
+		"policies":   append([]string{}, inspection.Policies...),
+		"lifespans":  append([]string{}, inspection.Lifespans...),
+		"groups":     groups,
 	}, nil
 }
 

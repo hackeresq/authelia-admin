@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import ClientForm from '../../components/ClientForm';
+import LogoCard from '../../components/LogoCard';
 import { Button, Card, PageHeader } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { Client, ClientOptions } from '../../types';
@@ -46,6 +47,8 @@ export default function Edit({ client, ...options }: ClientOptions & { client: C
                     </div>
                 </div>
             )}
+
+            <LogoCard client={client} iconLookup={options.iconLookup} />
 
             <ClientForm key={client.updated_at} client={client} options={options} />
 

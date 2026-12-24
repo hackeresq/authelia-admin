@@ -25,6 +25,8 @@ type Services struct {
 	SetupToken *SetupToken
 	// UpdateCheck asks GitHub for Authelia's latest release.
 	UpdateCheck bool
+	// IconLookup lets clients take their logo from the selfh.st collection.
+	IconLookup bool
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -72,6 +74,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		Container:   container,
 		Commander:   commander,
 		UpdateCheck: env.Bool("UPDATE_CHECK", true),
+		IconLookup:  env.Bool("ICON_LOOKUP", true),
 		SetupToken:  &SetupToken{value: env.String("SETUP_TOKEN")},
 	}
 }

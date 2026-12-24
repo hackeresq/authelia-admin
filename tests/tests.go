@@ -39,6 +39,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"AUTHELIA_USERS_FILE":          "",
 			"AUTHELIA_PORTAL_URL":          "",
 			"UPDATE_CHECK":                 "false",
+			"ICON_LOOKUP":                  "true",
 			"OIDC_EXTERNAL_PROVIDER":       "false",
 			"DOCKER_HOST":                  "",
 			"SETUP_TOKEN":                  SetupToken,

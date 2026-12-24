@@ -14,12 +14,14 @@ import (
 	"app/handlers/activity"
 	"app/handlers/bans"
 	"app/handlers/clientimports"
+	"app/handlers/clientlogos"
 	"app/handlers/clients"
 	"app/handlers/clientsecrets"
 	"app/handlers/dashboard"
 	"app/handlers/deployments"
 	"app/handlers/emailsettings"
 	"app/handlers/emailtests"
+	"app/handlers/icons"
 	"app/handlers/notifications"
 	"app/handlers/policychecks"
 	"app/handlers/secondfactors"
@@ -75,6 +77,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 			})
 			route.Post("/clients/{client}/secret", clientsecrets.Store).Name("clients.secret.store")
 			route.Post("/client-imports", clientimports.Store).Name("client-imports.store")
+			route.Get("/clients/{client}/logo", clientlogos.Show).Name("clients.logo")
+			route.Post("/clients/{client}/logo", clientlogos.Store).Name("clients.logo.store")
+			route.Delete("/clients/{client}/logo", clientlogos.Destroy).Name("clients.logo.destroy")
+			route.Get("/icons", icons.Index).Name("icons.index")
 
 			route.Delete("/users/{user}/second-factors/{factor}", secondfactors.Destroy).Name("users.second-factors.destroy")
 

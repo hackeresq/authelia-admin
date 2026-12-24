@@ -41,8 +41,12 @@ type Client struct {
 	// Lifespan names a custom lifespan that configuration.yml defines.
 	Lifespan       string                           `json:"lifespan"`
 	TokenLifespans db.JSON[authelia.TokenLifespans] `json:"token_lifespans"`
-	CreatedAt      time.Time                        `json:"created_at"`
-	UpdatedAt      time.Time                        `json:"updated_at"`
+	// Logo is an image shown beside the client here, and LogoType its media
+	// type, which is empty for a client without a logo.
+	Logo      []byte    `json:"-"`
+	LogoType  string    `json:"logo_type"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 var ConsentModes = []string{"auto", "explicit", "implicit", "pre-configured"}

@@ -34,6 +34,7 @@ export interface Client {
     allowed_groups: string[] | null;
     lifespan: string;
     token_lifespans: { access_token: string; refresh_token: string; id_token: string };
+    logo_type: string;
     created_at: string;
     updated_at: string;
 }
@@ -57,6 +58,7 @@ export interface ClientOptions {
     policies: string[];
     lifespans: string[];
     groups: string[];
+    iconLookup: boolean;
 }
 
 export interface SecondFactors {

@@ -8,7 +8,8 @@ own command line.
   administrator.
 - **Users**: create, edit, disable, and delete the users in Authelia's users file, and set their passwords and groups.
 - **Second factors**: see a user's one-time password and passkeys, and remove them after a lost device.
-- **Clients**: manage OpenID Connect clients, then deploy them to Authelia with one click.
+- **Clients**: manage OpenID Connect clients, as cards with their logos or as a table, then deploy them to Authelia
+  with one click.
 - **Access control**: edit the rules that decide what Authelia asks of a visitor to each site, checked by Authelia
   before they're saved, and try a request against them.
 - **Activity**: recent sign-ins, and banning or unbanning users and IP addresses.
@@ -191,8 +192,8 @@ made them.
 authelia-admin never updates Authelia itself: change the image tag in your compose file when you're ready. The running
 version comes from Authelia's own command line, so it needs
 [access to Authelia's container](#what-needs-access-to-authelias-container). The latest version comes from GitHub's
-public API, asked at most twice a day. That request is the only one authelia-admin makes to the internet, and it sends
-nothing about your installation. Set `UPDATE_CHECK=false` to turn it off.
+public API, asked at most twice a day, and it sends nothing about your installation. Set `UPDATE_CHECK=false` to turn
+it off. Besides the [icon search](#clients), it's the only request authelia-admin makes to the internet.
 
 ### Users
 
@@ -216,9 +217,12 @@ it, the page shows the command to run instead.
 
 ### Clients
 
-OpenID Connect clients: the applications that offer "sign in with Authelia". Each client has:
+OpenID Connect clients: the applications that offer "sign in with Authelia". The list shows them as cards, or as a
+table if you switch with the **Cards** and **Table** buttons. Your browser remembers the choice.
 
-![The clients list](docs/screenshots/clients.png)
+Each client has:
+
+![The clients list as cards, each with its logo, policy, scopes, and redirect URIs](docs/screenshots/clients.png)
 
 
 | Setting | What it's for |
@@ -238,6 +242,14 @@ A confidential client's **secret is shown once**, when the client is created or 
 PBKDF2-SHA512 hash is stored, so copy it then.
 
 ![A new client's page, showing its secret once above its settings](docs/screenshots/client.png)
+
+**Logos.** A client's page lets you give it a logo: upload a PNG, JPEG, GIF, or WebP image of at most 512 KB, or search
+the [selfh.st icon collection](https://selfh.st/icons) by the application's name and pick one. A picked icon is
+downloaded once and stored with the client, so nothing is loaded from elsewhere afterwards. Logos only make clients
+easier to tell apart here: Authelia doesn't use them, so changing one needs no deploy. Searching downloads the
+collection's index from GitHub, at most once a day. Set `ICON_LOOKUP=false` to turn the search off and keep uploads.
+
+![The logo card on a client's page, with a search of the selfh.st icons](docs/screenshots/client-logo.png)
 
 Changes to clients aren't live until you press **Deploy changes** in the banner that appears. See
 [Deploying](#deploying).
@@ -381,6 +393,7 @@ Set these as environment variables on the `authelia-admin` container.
 | `ADMIN_GROUP` | `admins` | The group whose members may sign in. |
 | `SETUP_TOKEN` | generated, printed in the logs | A setup token of your own. |
 | `UPDATE_CHECK` | `true` | Ask GitHub for Authelia's latest release, to say when an update is available. |
+| `ICON_LOOKUP` | `true` | Let clients take their logo from the selfh.st icon collection, downloaded from GitHub. |
 | `DOCKER_HOST` | | The Docker endpoint used to reach Authelia's container, such as `tcp://docker-proxy:2375`. |
 | `AUTHELIA_CONTAINER` | `authelia` | The name of Authelia's container. |
 | `AUTHELIA_RESTART_TIMEOUT` | `60` | How many seconds Authelia may take to become healthy after a restart. |
@@ -408,7 +421,7 @@ Everything authelia-admin writes is in two places.
 
 | File | What it holds |
 | --- | --- |
-| `database.sqlite` | The clients as you edit them, the audit log, and sessions. |
+| `database.sqlite` | The clients as you edit them and their logos, the audit log, and sessions. |
 | `app.key` | The key that encrypts sessions, generated on first start unless you set `APP_KEY`. |
 
 Back up both. If you lose the `admin-data` volume, Authelia keeps serving the clients in `oidc.yml`, but
