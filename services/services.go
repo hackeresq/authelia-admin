@@ -23,6 +23,8 @@ type Services struct {
 	// Commander runs Authelia's command line, or is nil without Docker.
 	Commander  authelia.Commander
 	SetupToken *SetupToken
+	// UpdateCheck asks GitHub for Authelia's latest release.
+	UpdateCheck bool
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -69,6 +71,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		Restarter:   restarter,
 		Container:   container,
 		Commander:   commander,
+		UpdateCheck: env.Bool("UPDATE_CHECK", true),
 		SetupToken:  &SetupToken{value: env.String("SETUP_TOKEN")},
 	}
 }

@@ -38,6 +38,7 @@ func Show(r *web.Request) *web.Response {
 		"userCount":   len(users),
 		"clientCount": clients,
 		"healthy":     svc.Health.Healthy(r),
+		"version":     actions.CheckVersion(r),
 		"activity":    activity,
 	})
 }

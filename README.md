@@ -183,9 +183,16 @@ To reach authelia-admin as, say, `https://authelia-admin.example.com` on your LA
 
 ### Dashboard
 
-Shows whether Authelia answers its health check, how many users and clients there are, anything in your setup that
+Shows whether Authelia answers its health check and which version it runs, how many users and clients there are, anything in your setup that
 [needs attention](#adding-it-to-an-existing-authelia), and the last 15 changes made through authelia-admin with who
 made them.
+
+**Update check.** When a newer Authelia has been released, the Authelia card says so and links to its release notes.
+authelia-admin never updates Authelia itself: change the image tag in your compose file when you're ready. The running
+version comes from Authelia's own command line, so it needs
+[access to Authelia's container](#what-needs-access-to-authelias-container). The latest version comes from GitHub's
+public API, asked at most twice a day. That request is the only one authelia-admin makes to the internet, and it sends
+nothing about your installation. Set `UPDATE_CHECK=false` to turn it off.
 
 ### Users
 
@@ -347,6 +354,7 @@ Some features go through the Docker API:
 | Checking access control rules before saving | Rules are saved unchecked. |
 | Try a request | Not shown. |
 | Warning that Authelia doesn't load `oidc.yml` | Not checked. |
+| Showing Authelia's version and whether an update is available | Not shown. |
 
 The compose file doesn't hand authelia-admin the Docker socket. It uses a
 [socket proxy](https://github.com/wollomatic/socket-proxy) that only lets through four calls, all for the `authelia`
@@ -372,6 +380,7 @@ Set these as environment variables on the `authelia-admin` container.
 | `AUTHELIA_USERS_FILE` | from `configuration.yml` | The users file as authelia-admin sees it, when it can't be read from the configuration. |
 | `ADMIN_GROUP` | `admins` | The group whose members may sign in. |
 | `SETUP_TOKEN` | generated, printed in the logs | A setup token of your own. |
+| `UPDATE_CHECK` | `true` | Ask GitHub for Authelia's latest release, to say when an update is available. |
 | `DOCKER_HOST` | | The Docker endpoint used to reach Authelia's container, such as `tcp://docker-proxy:2375`. |
 | `AUTHELIA_CONTAINER` | `authelia` | The name of Authelia's container. |
 | `AUTHELIA_RESTART_TIMEOUT` | `60` | How many seconds Authelia may take to become healthy after a restart. |

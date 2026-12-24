@@ -10,9 +10,10 @@ interface Props {
     healthy: boolean;
     activity: AuditEntry[];
     notices: Notice[];
+    version: { running: string; latest: string; update_available: boolean; release_url: string };
 }
 
-export default function Dashboard({ userCount, clientCount, healthy, activity, notices }: Props) {
+export default function Dashboard({ userCount, clientCount, healthy, activity, notices, version }: Props) {
     return (
         <AppLayout title="Dashboard">
             <PageHeader title="Dashboard" />
@@ -21,9 +22,27 @@ export default function Dashboard({ userCount, clientCount, healthy, activity, n
             <div className="grid gap-4 sm:grid-cols-3">
                 <Card className="p-5">
                     <p className="text-sm text-slate-600">Authelia</p>
-                    <p className="mt-2">
+                    <p className="mt-2 flex flex-wrap items-center gap-2">
                         {healthy ? <Badge tone="green">Healthy</Badge> : <Badge tone="red">Not responding</Badge>}
+                        {version.running && (
+                            <span className="font-mono text-sm text-slate-700">v{version.running}</span>
+                        )}
                     </p>
+                    {version.update_available && (
+                        <p className="mt-2 text-sm text-amber-800">
+                            <a
+                                href={version.release_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-medium underline hover:text-amber-950"
+                            >
+                                v{version.latest} is available
+                            </a>
+                        </p>
+                    )}
+                    {version.running && version.latest && !version.update_available && (
+                        <p className="mt-2 text-sm text-slate-500">Up to date</p>
+                    )}
                 </Card>
                 <Link href="/users">
                     <Card className="p-5 transition hover:ring-slate-300">
