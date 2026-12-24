@@ -12,12 +12,59 @@ const buttonBase =
 
 type Variant = keyof typeof buttonStyles;
 
+/**
+ * Explains why a control is disabled, in a tooltip shown on hover. The
+ * disabled control ignores the pointer, so hovering reaches this wrapper in
+ * every browser.
+ */
+function WithReason({
+    reason,
+    block = false,
+    children,
+}: {
+    reason?: string | false;
+    block?: boolean;
+    children: ReactNode;
+}) {
+    if (!reason) {
+        return children;
+    }
+
+    return (
+        <span className={`group relative cursor-not-allowed ${block ? 'block' : 'inline-flex'}`}>
+            {children}
+            <span
+                role="tooltip"
+                className="pointer-events-none absolute bottom-full left-0 z-10 mb-1.5 hidden w-max max-w-xs rounded-md bg-slate-900 px-2.5 py-1.5 text-left text-xs font-normal text-white shadow-lg group-hover:block"
+            >
+                {reason}
+            </span>
+        </span>
+    );
+}
+
+/** Props for a control that can say why it's disabled. */
+interface Explained {
+    /** Why the control is disabled, shown as a tooltip while it is. */
+    disabledReason?: string;
+}
+
 export function Button({
     variant = 'primary',
     className = '',
+    disabledReason,
     ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
-    return <button className={`${buttonBase} ${buttonStyles[variant]} ${className}`} {...props} />;
+}: ButtonHTMLAttributes<HTMLButtonElement> & Explained & { variant?: Variant }) {
+    const reason = props.disabled && disabledReason;
+
+    return (
+        <WithReason reason={reason}>
+            <button
+                className={`${buttonBase} ${buttonStyles[variant]} ${reason ? 'pointer-events-none' : ''} ${className}`}
+                {...props}
+            />
+        </WithReason>
+    );
 }
 
 export function ButtonLink({
@@ -77,8 +124,17 @@ export function Field({
 const inputStyles =
     'block w-full rounded-md border-0 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 disabled:bg-slate-50 disabled:text-slate-500';
 
-export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-    return <input {...props} className={`${inputStyles} ${props.className ?? ''}`} />;
+export function TextInput({ disabledReason, ...props }: InputHTMLAttributes<HTMLInputElement> & Explained) {
+    const reason = props.disabled && disabledReason;
+
+    return (
+        <WithReason reason={reason} block>
+            <input
+                {...props}
+                className={`${inputStyles} ${reason ? 'pointer-events-none' : ''} ${props.className ?? ''}`}
+            />
+        </WithReason>
+    );
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
@@ -88,20 +144,29 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
 export function Checkbox({
     label,
     hint,
+    disabledReason,
     ...props
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
+}: InputHTMLAttributes<HTMLInputElement> & Explained & { label: string; hint?: string }) {
+    const reason = props.disabled && disabledReason;
+
     return (
-        <label className="flex items-start gap-3">
-            <input
-                type="checkbox"
-                {...props}
-                className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
-            />
-            <span>
-                <span className="block text-sm font-medium text-slate-800">{label}</span>
-                {hint && <span className="block text-sm text-slate-500">{hint}</span>}
-            </span>
-        </label>
+        <WithReason reason={reason}>
+            <label className={`flex items-start gap-3 ${reason ? 'pointer-events-none' : ''}`}>
+                <input
+                    type="checkbox"
+                    {...props}
+                    className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600 disabled:opacity-60"
+                />
+                <span>
+                    <span
+                        className={`block text-sm font-medium ${props.disabled ? 'text-slate-500' : 'text-slate-800'}`}
+                    >
+                        {label}
+                    </span>
+                    {hint && <span className="block text-sm text-slate-500">{hint}</span>}
+                </span>
+            </label>
+        </WithReason>
     );
 }
 

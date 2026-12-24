@@ -51,6 +51,7 @@ export default function UserForm({ user, groups, adminGroup, isSelf = false }: P
                             value={data.username}
                             onChange={(event) => setData('username', event.target.value)}
                             disabled={user !== undefined}
+                            disabledReason="A username can't be changed. Other applications know the user by it."
                             autoComplete="off"
                             required
                         />
@@ -103,6 +104,7 @@ export default function UserForm({ user, groups, adminGroup, isSelf = false }: P
                         hint="A disabled user can't sign in to anything Authelia protects."
                         checked={data.disabled}
                         disabled={isSelf}
+                        disabledReason="You can't disable your own account. Ask another administrator to."
                         onChange={(event) => setData('disabled', event.target.checked)}
                     />
                     {errors.disabled && <p className="mt-1.5 text-sm text-red-600">{errors.disabled}</p>}

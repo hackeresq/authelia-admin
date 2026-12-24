@@ -65,6 +65,11 @@ export default function SignIn({ portal, enabled, required, redirectURI, through
                                     }
                                     checked={data.required}
                                     disabled={!data.enabled || (!throughAuthelia && !required)}
+                                    disabledReason={
+                                        data.enabled
+                                            ? 'Sign in through Authelia once first. That proves it works before the password form goes away.'
+                                            : 'Turn on signing in through Authelia first.'
+                                    }
                                     onChange={(event) => setData('required', event.target.checked)}
                                 />
                                 {errors.required && <p className="mt-1.5 text-sm text-red-600">{errors.required}</p>}

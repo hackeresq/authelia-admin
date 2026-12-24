@@ -135,6 +135,7 @@ function Editor({ access, groups, canCheck }: { access: Access; groups: string[]
                                     type="button"
                                     variant="secondary"
                                     disabled={index === 0}
+                                    disabledReason="This is already the first rule."
                                     onClick={() => move(index, -1)}
                                 >
                                     Move up
@@ -143,6 +144,7 @@ function Editor({ access, groups, canCheck }: { access: Access; groups: string[]
                                     type="button"
                                     variant="secondary"
                                     disabled={index === data.rules.length - 1}
+                                    disabledReason="This is already the last rule."
                                     onClick={() => move(index, 1)}
                                 >
                                     Move down
@@ -333,7 +335,11 @@ function Editor({ access, groups, canCheck }: { access: Access; groups: string[]
                 </Card>
 
                 <div className="flex flex-wrap items-center gap-3">
-                    <Button type="submit" disabled={processing || !isDirty}>
+                    <Button
+                        type="submit"
+                        disabled={processing || !isDirty}
+                        disabledReason={processing ? undefined : "There's nothing to save. Change a rule first."}
+                    >
                         {processing ? 'Working...' : 'Save and restart Authelia'}
                     </Button>
                     {isDirty && <span className="text-sm text-amber-700">You have unsaved changes.</span>}

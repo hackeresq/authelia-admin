@@ -68,6 +68,7 @@ export default function ClientForm({ client, options }: { client?: Client; optio
                             value={data.client_id}
                             onChange={(event) => setData('client_id', event.target.value.trim())}
                             disabled={client !== undefined}
+                            disabledReason="A client ID can't be changed, because the application signs in with it. Create a new client instead."
                             placeholder="grafana"
                             className="font-mono"
                             autoComplete="off"
@@ -152,6 +153,7 @@ export default function ClientForm({ client, options }: { client?: Client; optio
                                 hint={scopeHints[scope]}
                                 checked={data.scopes.includes(scope)}
                                 disabled={scope === 'openid'}
+                                disabledReason="Every OpenID Connect client needs the openid scope."
                                 onChange={(event) => toggleScope(scope, event.target.checked)}
                             />
                         ))}
@@ -172,6 +174,7 @@ export default function ClientForm({ client, options }: { client?: Client; optio
                     hint="Turn this on when the application supports PKCE (S256)."
                     checked={data.require_pkce || data.public}
                     disabled={data.public}
+                    disabledReason="A public client has no secret, so it always uses PKCE."
                     onChange={(event) => setData('require_pkce', event.target.checked)}
                 />
                 {!data.public && (
