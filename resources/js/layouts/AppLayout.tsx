@@ -22,7 +22,7 @@ const flashTones = {
 
 export default function AppLayout({ title, children }: { title: string; children: ReactNode }) {
     const page = usePage<SharedProps>();
-    const { auth, pendingChanges } = page.props;
+    const { auth, pendingChanges, appVersion } = page.props;
     const path = page.url.split('?')[0];
     const [deploying, setDeploying] = useState(false);
 
@@ -115,6 +115,10 @@ export default function AppLayout({ title, children }: { title: string; children
                 </div>
                 {children}
             </main>
+
+            <footer className="mx-auto max-w-5xl px-4 pb-8 text-xs text-slate-400">
+                authelia-admin {/^\d/.test(appVersion) ? `v${appVersion}` : appVersion.slice(0, 12)}
+            </footer>
         </>
     );
 }

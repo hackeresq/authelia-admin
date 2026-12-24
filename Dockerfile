@@ -18,6 +18,8 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/app .
 
 FROM alpine:3.22
+# The version this image was built as, shown in the application's footer.
+ARG VERSION=dev
 WORKDIR /app
 RUN mkdir -p /data /authelia storage/app/public storage/app/private storage/framework/sessions storage/logs
 COPY --from=build /out/app ./app
@@ -26,6 +28,7 @@ COPY docker/entrypoint.sh /entrypoint.sh
 
 # Runs as root so the files it writes can keep the owner Authelia reads them as.
 ENV APP_NAME="Authelia Admin" \
+    APP_VERSION=$VERSION \
     APP_ENV=production \
     APP_DEBUG=false \
     SERVER_HOST=0.0.0.0 \

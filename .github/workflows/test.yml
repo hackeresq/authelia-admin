@@ -1,0 +1,35 @@
+name: Test
+
+# The checks every change and every release must pass. Other workflows call it.
+on:
+    workflow_call:
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: actions/setup-go@v7
+              with:
+                  go-version-file: go.mod
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: Check Go formatting
+              run: test -z "$(gofmt -l . | grep -v '^node_modules/')" || (gofmt -l . && exit 1)
+
+            - run: go vet ./...
+
+            - run: go test ./...
+
+            - run: npm ci
+
+            - run: npm run check
+
+            - run: npm run types:check

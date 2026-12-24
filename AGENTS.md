@@ -26,6 +26,10 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Lint/format frontend: `npm run check` / `npm run check:fix`
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
 
+## Releases
+
+- `.github/workflows/test.yml` holds the checks; `ci.yml` runs them on every push and publishes the `edge` image from `main`; `release.yml` makes a release from a version entered in the Actions tab or from a pushed `v*` tag.
+
 ## Conventions
 
 - Check the installed framework docs first. Never guess Laravel for Go APIs from Laravel PHP or other Go frameworks—use the `writing-laravel-go-apps` skill to locate and read the exact Markdown docs for the installed `go.laravel.com` version.

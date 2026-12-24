@@ -62,8 +62,9 @@ func Options() laravel.Options {
 
 func share(r *web.Request) (inertia.Props, error) {
 	props := inertia.Props{
-		"name":      config.From(r).App.Name,
-		"auth.user": models.CurrentAdmin(r),
+		"name":       config.From(r).App.Name,
+		"appVersion": version(),
+		"auth.user":  models.CurrentAdmin(r),
 	}
 
 	if models.CurrentAdmin(r) != nil {
@@ -73,4 +74,14 @@ func share(r *web.Request) (inertia.Props, error) {
 	}
 
 	return props, nil
+}
+
+// version returns the release this build was made as, which the image sets,
+// or "dev" for a build that isn't a release.
+func version() string {
+	if version := os.Getenv("APP_VERSION"); version != "" {
+		return version
+	}
+
+	return "dev"
 }

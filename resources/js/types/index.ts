@@ -6,6 +6,7 @@ export interface Admin {
 
 export interface SharedProps {
     name: string;
+    appVersion: string;
     auth: { user: Admin | null };
     pendingChanges?: boolean;
     [key: string]: unknown;

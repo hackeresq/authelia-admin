@@ -61,9 +61,16 @@ That starts three containers:
 | `authelia-admin` | This application, published on `127.0.0.1:8000` only. |
 | `docker-proxy` | A [socket proxy](#what-needs-access-to-authelias-container) that lets authelia-admin restart Authelia and run its command line, and nothing else. |
 
-Compose pulls `ghcr.io/hackeresq/authelia-admin:latest`, which a GitHub Action publishes for `linux/amd64` and
-`linux/arm64` on every push to `main`, once the tests pass. Version tags like `v1.2.3` also publish `1.2.3` and `1.2`.
-To build your own checkout instead, add `--build`.
+Compose pulls `ghcr.io/hackeresq/authelia-admin:latest`, the latest release, for `linux/amd64` and `linux/arm64`. To
+build your own checkout instead, add `--build`.
+
+| Image tag | What it is |
+| --- | --- |
+| `latest` | The latest release. |
+| `1.2.3`, `1.2` | A specific release, or the newest patch of a minor version. Pin one of these to update on your own schedule. |
+| `edge` | The newest commit on `main`, once its tests pass. May break. |
+
+The footer of every page shows which version is running.
 
 Then open <http://localhost:8000> on the machine that runs Docker. From another machine, use an SSH tunnel
 (`ssh -L 8000:127.0.0.1:8000 your-server`) or see [Keeping it off the internet](#keeping-it-off-the-internet).
@@ -494,8 +501,23 @@ go test ./...
 npm run check && npm run types:check
 ```
 
-The same checks run in GitHub Actions on every push and pull request, before the image is built. [AGENTS.md](AGENTS.md)
-describes the project's layout and conventions.
+The same checks run in GitHub Actions on every push and pull request, and every push to `main` publishes the `edge`
+image. [AGENTS.md](AGENTS.md) describes the project's layout and conventions.
+
+### Releasing
+
+A release is made by the **Release** workflow, from `main`:
+
+1. On GitHub, open **Actions**, choose **Release**, and press **Run workflow**.
+2. Enter the version, such as `1.2.3`, and run it on the `main` branch.
+
+The workflow runs the tests, publishes the image as `1.2.3`, `1.2`, and `latest`, then creates the `v1.2.3` tag and a
+GitHub release whose notes list the changes since the last one. If the tests or the image build fail, no tag or
+release is made.
+
+- Pushing a tag such as `v1.2.3` yourself starts the same workflow.
+- A version with a suffix, such as `1.3.0-rc.1`, is a pre-release. It's published under that exact tag only and
+  doesn't move `latest`.
 
 ## License
 
