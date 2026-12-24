@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"go.laravel.com/model"
 
@@ -42,6 +43,10 @@ func Deploy(ctx context.Context) error {
 		return err
 	}
 
+	if err := guardUnimportedClients(ctx, desired); err != nil {
+		return err
+	}
+
 	previous, err := svc.Authelia.LiveOIDC()
 	if err != nil {
 		return err
@@ -52,6 +57,41 @@ func Deploy(ctx context.Context) error {
 	}
 
 	return restartOrRestore(ctx, func() error { return svc.Authelia.WriteOIDC(previous) })
+}
+
+// UnimportedClientsError reports that a deploy would stop the clients that
+// configuration.yml defines from working.
+type UnimportedClientsError struct {
+	ClientIDs []string
+}
+
+func (e *UnimportedClientsError) Error() string {
+	return "deploying would remove these clients from Authelia: " + strings.Join(e.ClientIDs, ", ")
+}
+
+// guardUnimportedClients refuses a deploy that would silently drop clients.
+// Authelia takes its clients from the last file that lists any, so as soon as
+// oidc.yml holds one client, the ones in configuration.yml stop working.
+func guardUnimportedClients(ctx context.Context, desired []byte) error {
+	withoutClients, err := services.From(ctx).Authelia.RenderOIDC(nil)
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(desired, withoutClients) {
+		return nil
+	}
+
+	foreign, err := UnimportedClients(ctx)
+	if err != nil || len(foreign) == 0 {
+		return err
+	}
+
+	ids := make([]string, len(foreign))
+	for i, client := range foreign {
+		ids[i] = client.ID
+	}
+
+	return &UnimportedClientsError{ClientIDs: ids}
 }
 
 // restartOrRestore restarts Authelia with files that were just written. If

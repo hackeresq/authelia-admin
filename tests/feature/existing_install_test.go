@@ -182,3 +182,29 @@ func findClient(t *testing.T, client *laraveltest.Client, id string) models.Clie
 }
 
 var _ authelia.ConfigLister = fakeContainer{}
+
+func TestADeployThatWouldDropUnimportedClientsIsRefused(t *testing.T) {
+	client := existingInstall(t, existingConfig)
+	restarter := &fakeRestarter{}
+	services.From(client.Context()).Restarter = restarter
+
+	createClient(t, client, clientForm())
+
+	message := client.From("/clients").Post("/deployments", nil).AssertRedirect("/clients").Flash[string]("error")
+	if !strings.Contains(message, "nextcloud, app") || !strings.Contains(message, "Nothing was deployed") {
+		t.Errorf("the refusal says %q", message)
+	}
+	if restarter.restarts != 0 || strings.Contains(liveOIDC(t, client.Context()), "grafana") {
+		t.Errorf("the deploy went ahead: %d restarts", restarter.restarts)
+	}
+
+	client.Post("/client-imports", nil)
+	client.From("/clients").Post("/deployments", nil).AssertFlash("success", "Authelia restarted with your changes.")
+
+	live := liveOIDC(t, client.Context())
+	for _, want := range []string{"client_id: grafana", "client_id: nextcloud", "client_id: app"} {
+		if !strings.Contains(live, want) {
+			t.Errorf("oidc.yml lacks %q", want)
+		}
+	}
+}

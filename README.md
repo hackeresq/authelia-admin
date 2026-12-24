@@ -32,6 +32,7 @@ It's built with [Laravel for Go](https://laravel.com/go), Inertia, React, and Ta
 
 - [Quick start](#quick-start)
 - [Adding it to an existing Authelia](#adding-it-to-an-existing-authelia)
+- [Updating](#updating)
 - [Keeping it off the internet](#keeping-it-off-the-internet)
 - [What each page does](#what-each-page-does)
 - [How it works](#how-it-works)
@@ -43,10 +44,13 @@ It's built with [Laravel for Go](https://laravel.com/go), Inertia, React, and Ta
 
 ## Quick start
 
-You need Docker with Compose, and a domain whose subdomains you'll protect with Authelia.
+This sets up a **new** Authelia with authelia-admin beside it. If you already run Authelia, follow
+[Adding it to an existing Authelia](#adding-it-to-an-existing-authelia) instead.
 
-You don't need to clone this repository. Make a directory for the stack, download the compose file into it, and start
-it:
+You need Docker with Compose, and a domain whose subdomains you'll protect with Authelia. You don't need to clone this
+repository.
+
+**1. Download the compose file into a new directory and start it.**
 
 ```bash
 mkdir authelia && cd authelia
@@ -68,8 +72,263 @@ That starts three containers:
 | `authelia-admin` | This application, published on `127.0.0.1:8000` only. |
 | `docker-proxy` | A [socket proxy](#what-needs-access-to-authelias-container) that lets authelia-admin restart Authelia and run its command line, and nothing else. |
 
-Compose pulls the pre-built image, `ghcr.io/hackeresq/authelia-admin:latest`, for `linux/amd64` and `linux/arm64`.
-Nothing is built on your machine. To change which version you run, edit the `image:` line in `compose.yaml`:
+Authelia has no configuration yet, so it restarts in a loop. That's expected, and stops once you finish the wizard.
+
+**2. Open <http://localhost:8000>** on the machine that runs Docker. From another machine, open an SSH tunnel first:
+
+```bash
+ssh -L 8000:127.0.0.1:8000 your-server
+```
+
+**3. Get the setup token.** The wizard asks for a token, to prove you control the server. authelia-admin prints it in
+its logs when the page loads:
+
+```bash
+docker logs authelia-admin 2>&1 | grep "setup token"
+```
+
+**4. Fill in the wizard.**
+
+![The setup wizard, asking for the setup token, domain, and first administrator](docs/screenshots/setup.png)
+
+- **Root domain**, such as `example.com`. Authelia's session cookie covers it and every subdomain.
+- **Authelia URL**, such as `https://auth.example.com`. It must use HTTPS and be on that domain.
+- **Default policy**: one factor or two, for every subdomain. You can refine this later under **Access**.
+- **First administrator**: a regular Authelia user in the `admins` group. You'll sign in to authelia-admin as this
+  user.
+
+The wizard writes Authelia's `configuration.yml`, restarts Authelia, and signs you in.
+
+**5. Put a reverse proxy in front of Authelia**, at the Authelia URL you entered, as
+[Authelia's proxy guides](https://www.authelia.com/integration/proxies/introduction/) describe. Don't put one in front
+of authelia-admin unless it only listens on your LAN or VPN. See
+[Keeping it off the internet](#keeping-it-off-the-internet).
+
+The configuration the wizard writes uses a local SQLite database, in-memory sessions, and a file for outgoing email,
+which you can read under **Notifications** until you set up a mail server under **Settings**. The file is yours to
+edit afterwards.
+
+## Adding it to an existing Authelia
+
+These steps add authelia-admin to an Authelia you already run with Docker Compose. Nothing changes for your users
+until step 6, and you can [back out](#backing-out) at any point.
+
+### Before you start
+
+- **Authelia must keep its users in a file**, not LDAP (`authentication_backend.file` in `configuration.yml`).
+- **Back up Authelia's configuration directory.** authelia-admin edits files in it.
+
+  ```bash
+  cp -a /path/to/authelia/config /path/to/authelia/config.bak
+  ```
+
+- **Know which group your administrators are in.** authelia-admin lets members of the `admins` group sign in. If yours
+  has another name, set `ADMIN_GROUP` in step 1. If no enabled user is in that group, authelia-admin shows a setup
+  wizard that creates one. It leaves your `configuration.yml` alone.
+
+### 1. Add two services to your compose file
+
+Add these beside your `authelia` service, and change the three things marked `CHANGE`:
+
+```yaml
+services:
+    authelia-admin:
+        image: ghcr.io/hackeresq/authelia-admin:latest
+        container_name: authelia-admin
+        restart: unless-stopped
+        environment:
+            APP_URL: http://localhost:8000
+            DOCKER_HOST: tcp://docker-proxy:2375
+            # CHANGE if your Authelia container or service isn't named "authelia".
+            AUTHELIA_CONTAINER: authelia
+            AUTHELIA_URL: http://authelia:9091
+            # CHANGE if your administrators aren't in a group named "admins".
+            # ADMIN_GROUP: admins
+        volumes:
+            # CHANGE the left side to the directory you mount into Authelia at /config.
+            - /path/to/authelia/config:/authelia
+            - admin-data:/data
+        ports:
+            - '127.0.0.1:8000:8000'
+        depends_on:
+            - docker-proxy
+
+    docker-proxy:
+        image: wollomatic/socket-proxy:1
+        restart: unless-stopped
+        user: '0:0'
+        read_only: true
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges
+        command:
+            - '-loglevel=info'
+            - '-listenip=0.0.0.0'
+            - '-allowfrom=authelia-admin'
+            # If your Authelia container isn't named "authelia", change the name in both lines.
+            - '-allowGET=/(v1\.[0-9]{1,2}/)?(containers/authelia/json|exec/[a-f0-9]+/json)'
+            - '-allowPOST=/(v1\.[0-9]{1,2}/)?(containers/authelia/(restart|exec)|exec/[a-f0-9]+/start)'
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+    admin-data:
+```
+
+Three things to get right:
+
+- **Mount the directory, not single files.** authelia-admin replaces files atomically, which a single-file mount
+  doesn't allow.
+- **Both containers must be on the same Docker network as Authelia**, which they are when they're in the same compose
+  file.
+- **If Authelia mounts that directory somewhere other than `/config`**, also set `AUTHELIA_INTERNAL_CONFIG_DIR` to
+  that path.
+
+### 2. Start the two new services
+
+```bash
+docker compose up -d authelia-admin docker-proxy
+```
+
+Authelia keeps running, untouched. authelia-admin writes one file into Authelia's directory: an empty `oidc.yml`,
+which Authelia ignores for now.
+
+### 3. Sign in
+
+Open <http://localhost:8000> on the machine that runs Docker (or through an SSH tunnel, as in the
+[quick start](#quick-start)). Sign in with the Authelia username and password of one of your administrators.
+
+The dashboard lists what needs attention in your setup. Expect up to three notices, which the next steps clear:
+
+| Notice | What it means |
+| --- | --- |
+| Authelia doesn't load `oidc.yml` | Clients you deploy wouldn't reach Authelia yet. Step 4 fixes it. |
+| `configuration.yml` defines clients that aren't managed here | You have OpenID Connect clients of your own. Step 5 imports them. |
+| User changes need a restart of Authelia | `authentication_backend.file.watch` is off. Set it to `true` in `configuration.yml`, or restart Authelia after each user change. |
+
+You can already look around, and manage users. Don't create clients yet.
+
+### 4. Tell Authelia to load `oidc.yml`
+
+Add this to your `authelia` service. List your own configuration first and `oidc.yml` last:
+
+```yaml
+        environment:
+            X_AUTHELIA_CONFIG: /config/configuration.yml,/config/oidc.yml
+```
+
+Then recreate Authelia, which restarts it:
+
+```bash
+docker compose up -d authelia
+```
+
+`oidc.yml` is still empty, so Authelia behaves exactly as before. Reload the dashboard: the first notice is gone.
+
+### 5. Import your existing clients
+
+**Skip this step only if `configuration.yml` defines no OpenID Connect clients.**
+
+Authelia takes its clients from the last file that lists any. So once `oidc.yml` holds a single client, every client in
+`configuration.yml` stops working. To prevent that, open **Clients** and press **Import clients**.
+
+- Imported clients keep their IDs and secrets, so the applications that use them need no change.
+- The notice names any settings authelia-admin can't manage, such as `audience`. An import drops those. If a client
+  depends on one, leave your clients in `configuration.yml` for now and don't use the Clients page.
+- authelia-admin refuses to deploy while unimported clients remain, so you can't drop them by accident.
+
+Because your `configuration.yml` already sets up OpenID Connect, your secret and signing keys keep coming from it:
+`oidc.yml` only holds clients.
+
+### 6. Deploy
+
+Press **Deploy changes** in the banner. This is the first step that changes what Authelia serves:
+
+- It writes the clients to `oidc.yml` and restarts Authelia. Logins are interrupted for a few seconds, and Authelia's
+  users are signed out if you use in-memory sessions.
+- If Authelia doesn't come back healthy, authelia-admin restores the previous `oidc.yml` and restarts it again.
+
+Then check that one of your applications still signs in through Authelia.
+
+### 7. Tidy up (optional)
+
+- Delete the `clients` list from `configuration.yml`. Authelia no longer reads it. Keep the rest of
+  `identity_providers.oidc`.
+- Read [Keeping it off the internet](#keeping-it-off-the-internet) before you make authelia-admin reachable from other
+  machines.
+
+### What authelia-admin changes, and what it leaves alone
+
+| File | What happens to it |
+| --- | --- |
+| `oidc.yml` | Written by authelia-admin on every deploy. Don't edit it by hand. |
+| Your users file | Edited when you change a user. Comments, extra fields, and existing password hashes are kept. The file's indentation is normalized on the first change. |
+| `configuration.yml` | Left alone, unless you save the **Access** or **Email** pages. Those rewrite their own section, keep your comments, and normalize indentation. |
+| `.authelia-admin/` | Created only if you turn on signing in through Authelia, or have no OpenID Connect configuration of your own. |
+
+authelia-admin finds your users file where `authentication_backend.file.path` puts it, as long as that's inside the
+shared directory.
+
+### Backing out
+
+1. Remove `X_AUTHELIA_CONFIG` from your `authelia` service, then recreate Authelia:
+
+   ```bash
+   docker compose up -d authelia
+   ```
+
+2. Remove the `authelia-admin` and `docker-proxy` services, and the `admin-data` volume, from your compose file. Then
+   remove their containers:
+
+   ```bash
+   docker compose up -d --remove-orphans
+   ```
+
+3. Delete authelia-admin's own data. Compose prefixes the volume's name with your project's name, which
+   `docker volume ls` shows:
+
+   ```bash
+   docker volume rm <project>_admin-data
+   ```
+
+   If you skip this and add authelia-admin again later, it still has the clients from this attempt.
+
+4. Delete `oidc.yml` and `.authelia-admin/` from Authelia's directory.
+
+Authelia then reads only your own configuration again. If you deleted the `clients` list in step 7, or saved the Access
+or Email pages, restore `configuration.yml` from your backup. Users you changed stay changed unless you restore the
+users file too.
+
+### Configurations authelia-admin can't read
+
+A `configuration.yml` that uses Authelia's template filter isn't plain YAML, and settings that only come from
+environment variables aren't in the file at all. Users and clients still work, with these differences:
+
+- The dashboard says that `configuration.yml` couldn't be read, and can't check it for clients or for `watch`.
+- The **Access** and **Email** pages are read-only, because they edit `configuration.yml`.
+- If your configuration sets up OpenID Connect itself, set `OIDC_EXTERNAL_PROVIDER=true`, so `oidc.yml` only holds
+  clients.
+- If the users file isn't `users_database.yml` in the shared directory, set `AUTHELIA_USERS_FILE`.
+- To use [signing in through Authelia](#signing-in), set `AUTHELIA_PORTAL_URL`.
+
+### Setups that aren't supported
+
+In these cases authelia-admin says so on every page, instead of failing:
+
+- Authelia keeps its users in LDAP.
+- The users file is outside the directory shared with authelia-admin.
+
+## Updating
+
+Compose pulls the pre-built image for `linux/amd64` and `linux/arm64`. Nothing is built on your machine. To update to
+the newest release:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+The `image:` line in your compose file chooses which version you run:
 
 | Image tag | What it is |
 | --- | --- |
@@ -77,93 +336,8 @@ Nothing is built on your machine. To change which version you run, edit the `ima
 | `1.2.3`, `1.2` | A specific release, or the newest patch of a minor version. Pin one of these to update on your own schedule. |
 | `edge` | The newest commit on `main`, once its tests pass. May break. |
 
-The footer of every page shows which version is running. To update to a newer release:
-
-```bash
-docker compose pull && docker compose up -d
-```
-
-Then open <http://localhost:8000> on the machine that runs Docker. From another machine, use an SSH tunnel
-(`ssh -L 8000:127.0.0.1:8000 your-server`) or see [Keeping it off the internet](#keeping-it-off-the-internet).
-
-The wizard asks for a setup token, which authelia-admin prints in its logs when the page loads:
-
-```bash
-docker logs authelia-admin 2>&1 | grep "setup token"
-```
-
-![The setup wizard, asking for the setup token, domain, and first administrator](docs/screenshots/setup.png)
-
-It then asks for:
-
-- **Your root domain**, such as `example.com`. Authelia's session cookie covers it and every subdomain.
-- **Authelia's URL**, such as `https://auth.example.com`. It must use HTTPS and be on that domain.
-- **A default policy**: one factor or two, for every subdomain. You can refine this later under **Access**.
-- **The first administrator**: a regular Authelia user in the `admins` group.
-
-Until the wizard has run, Authelia has no configuration and restarts in a loop. That's expected: the wizard writes the
-configuration and restarts Authelia once more.
-
-The wizard configures Authelia with a local SQLite database, in-memory sessions, and the filesystem notifier, which
-writes emails to a file you can read under **Notifications**. The `configuration.yml` it writes is yours to edit
-afterwards.
-
-You still need a reverse proxy in front of **Authelia** (not authelia-admin), as
-[Authelia's proxy guides](https://www.authelia.com/integration/proxies/introduction/) describe.
-
-## Adding it to an existing Authelia
-
-authelia-admin works with an Authelia you already run, as long as Authelia keeps its users in a file (not LDAP).
-
-1. Add the `authelia-admin` and `docker-proxy` services from [`compose.yaml`](compose.yaml) to your stack. Mount
-   Authelia's configuration directory into authelia-admin at `/authelia`. Mount the directory, not single files:
-   authelia-admin replaces files atomically, which a single-file mount doesn't allow.
-2. If Authelia sees that directory somewhere other than `/config`, set `AUTHELIA_INTERNAL_CONFIG_DIR`. If its
-   container isn't named `authelia`, set `AUTHELIA_CONTAINER` and change the name in the proxy's two `-allow` lines.
-3. Start authelia-admin. It writes an empty `oidc.yml` when it starts. Once that exists, tell Authelia to load it
-   after your own configuration, and recreate Authelia's container:
-   `X_AUTHELIA_CONFIG=/config/configuration.yml,/config/oidc.yml`
-4. Sign in. If a user in the `admins` group exists, there's no wizard: sign in as that user. Otherwise the wizard only
-   asks for the first administrator, and leaves your `configuration.yml` alone.
-
-The dashboard then lists anything in your setup that needs attention:
-
-- **Clients in `configuration.yml`.** Authelia takes its clients from the last file that lists any, so the first client
-  you deploy from authelia-admin would replace all of yours. Press **Import clients** first. They keep their IDs and
-  secrets, along with their consent mode, lifespan, and any custom authorization policy your configuration defines. The
-  notice names the settings authelia-admin can't manage (such as `audience`), which an import drops. After the next
-  deploy you may delete the `clients` list from `configuration.yml`.
-- **`authentication_backend.file.watch` is off.** User changes then only apply when Authelia restarts.
-- **Authelia doesn't load `oidc.yml`**, or loads it before `configuration.yml`. This check needs `DOCKER_HOST`.
-- **`configuration.yml` couldn't be read.** See below.
-
-What authelia-admin keeps as it found it:
-
-- **Your OpenID Connect secrets.** When `configuration.yml` has an `identity_providers.oidc` section, `oidc.yml` only
-  holds clients, and your HMAC secret and signing keys keep coming from your own configuration.
-- **Your users file.** authelia-admin finds it where `authentication_backend.file.path` puts it, as long as that's
-  inside the shared directory. Password hashes in any format Authelia accepts keep working. Comments and extra fields
-  are kept, though the file's indentation is normalized on the first change.
-- **The rest of `configuration.yml`.** Only the `notifier` and `access_control` sections are ever edited, and only when
-  you save those pages. Comments are kept; indentation is normalized.
-
-### Configurations authelia-admin can't read
-
-A `configuration.yml` that uses Authelia's template filter isn't plain YAML, and settings that only come from
-environment variables aren't in the file at all. Users and clients still work, but:
-
-- The **Access** and **Email** pages are read-only, since they edit `configuration.yml`.
-- Set `OIDC_EXTERNAL_PROVIDER=true` if your configuration sets up OpenID Connect itself, so `oidc.yml` only holds
-  clients.
-- Set `AUTHELIA_USERS_FILE` if the users file isn't `users_database.yml` in the shared directory.
-- Set `AUTHELIA_PORTAL_URL` to use [signing in through Authelia](#signing-in).
-
-### Setups that aren't supported
-
-authelia-admin explains itself on every page, instead of failing, when:
-
-- Authelia keeps its users in LDAP.
-- The users file is outside the directory shared with authelia-admin.
+The footer of every page shows which version is running. The dashboard also says when a newer **Authelia** is
+available. authelia-admin never updates Authelia for you.
 
 ## Keeping it off the internet
 
@@ -193,10 +367,14 @@ behind protection of your own, set `ALLOW_PUBLIC_ACCESS=true`. If you do, at lea
 
 To reach authelia-admin as, say, `https://authelia-admin.example.com` on your LAN or VPN:
 
-- Point a reverse proxy that only listens on your LAN or VPN at `authelia-admin:8000`.
-- Set `APP_URL` to that address. authelia-admin answers `400 Bad Request` for any other hostname.
-- Reverse proxies on private networks are trusted by default, so HTTPS is detected without more configuration. Set
-  `TRUSTED_PROXIES` only if your proxy has a public address.
+1. Point a reverse proxy at `authelia-admin:8000`. Use a proxy, or a proxy entry point, that only listens on your LAN
+   or VPN.
+2. Set `APP_URL` on the `authelia-admin` service to that address, and run `docker compose up -d authelia-admin`.
+   authelia-admin answers `400 Bad Request` for any other hostname.
+3. If your proxy runs on the same Docker network or machine, you can now remove the `ports:` mapping.
+
+Reverse proxies on private networks are trusted by default, so authelia-admin detects HTTPS without more
+configuration. Set `TRUSTED_PROXIES` only if your proxy has a public address.
 
 ## What each page does
 
@@ -351,21 +529,24 @@ everyone else. Token lifespans you set on a client become a custom lifespan ther
 
 ### Signing in
 
-Any enabled Authelia user in the `admins` group can sign in with their Authelia password. authelia-admin checks the
-password against the users file itself, so it keeps working when Authelia is down. That also means it has no second
-factor of its own. Sign-in attempts are limited to five a minute per address.
+**With a password (the default).** Any enabled Authelia user in the `admins` group can sign in with their Authelia
+password. authelia-admin checks the password against the users file itself, so it keeps working when Authelia is down.
+That also means it has no second factor of its own. Sign-in attempts are limited to five a minute per address.
 
-For a second factor, turn on **Settings, Sign-in, Sign in through Authelia**. authelia-admin then registers itself as
-an OpenID Connect client at Authelia (`authelia-admin`), limited to the admin group and to two factors, and the login
-page offers "Sign in through Authelia". This needs:
+**Through Authelia, for a second factor.** authelia-admin can send you to Authelia to sign in, which asks for your
+second factor. To set it up:
 
-- `APP_URL` to be the HTTPS address you use for authelia-admin, because Authelia sends you back there.
-- authelia-admin to reach Authelia at `AUTHELIA_URL`.
+1. Serve authelia-admin over HTTPS and set `APP_URL` to that address, as in
+   [Serving it on a hostname inside your network](#serving-it-on-a-hostname-inside-your-network). Authelia sends you
+   back to this address after you sign in.
+2. Open **Settings**, then **Sign-in**, tick **Sign in through Authelia**, and save. authelia-admin registers itself
+   at Authelia as an OpenID Connect client named `authelia-admin`, limited to the admin group and to two factors, and
+   restarts Authelia.
+3. Sign out. The login page now offers **Sign in through Authelia**. Use it once to confirm it works.
+4. Optionally, go back to **Settings**, **Sign-in** and tick **Turn the password form off**. You can only tick it
+   after step 3. Passwords then only work while Authelia is down, so you can still repair a broken Authelia.
 
-Once you've signed in that way, you can turn the password form off. Passwords then only work while Authelia is down,
-so you can still repair a broken Authelia.
-
-If you ever lock yourself out, delete `.authelia-admin/sign_in.json` from Authelia's directory. That turns signing in
+**If you lock yourself out,** delete `.authelia-admin/sign_in.json` from Authelia's directory. That turns signing in
 through Authelia off, and the password form comes back.
 
 ![The sign-in settings](docs/screenshots/settings-sign-in.png)
@@ -468,6 +649,10 @@ objected to.
 
 **A deploy fails with "Docker answered 403" or "404".** The socket proxy refused the call, usually because Authelia's
 container isn't named `authelia`. Set `AUTHELIA_CONTAINER`, and change the name in the proxy's `-allow` lines.
+
+**A deploy says "Nothing was deployed".** Your `configuration.yml` still defines clients that authelia-admin doesn't
+manage, and deploying would stop them working. Press **Import clients** on the Clients page, or delete them from
+`configuration.yml` if you no longer want them.
 
 **Deployed clients don't work.** Authelia may not load `oidc.yml`. The dashboard says so when it can check. Set
 `X_AUTHELIA_CONFIG=/config/configuration.yml,/config/oidc.yml` on Authelia's container.
